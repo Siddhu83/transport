@@ -18,6 +18,8 @@ export const ENDPOINTS = {
   DELEGATION_CLAIM: `${API_BASE_URL}/auth/delegation/claim`,
   DELEGATION_REVOKE: `${API_BASE_URL}/auth/delegation/revoke`,
   DELEGATION_ACTIVE: `${API_BASE_URL}/auth/delegation/active`,
+  ROUTES_STUDIO: `${API_BASE_URL}/routes/studio`,
+  ROUTES_IMPORT_FILE: `${API_BASE_URL}/routes/import-file`,
 } as const;
 
 export type ApiEndpoints = typeof ENDPOINTS;
