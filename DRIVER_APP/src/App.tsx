@@ -25,11 +25,13 @@ import {
   Clock,
   Flag,
   QrCode,
+  Route as RouteIcon,
 } from 'lucide-react';
 import { requestBatteryExemption } from './services/batteryOptimization';
 import { trackingDaemon, TrackingDaemonState } from './services/trackingDaemon';
 import { AuthService, AuthSession, DelegationActiveStatus } from './services/auth';
 import { DelegateShiftModal } from './components/DelegateShiftModal';
+import { RouteConfigModal } from './components/RouteConfigModal';
 import { RouteManifest } from './types/route';
 import { ENDPOINTS } from './config/api';
 import {
@@ -85,6 +87,7 @@ export const App: React.FC = () => {
 
   // Ephemeral Shift Delegation State (Sprint 17)
   const [isDelegateModalOpen, setIsDelegateModalOpen] = useState<boolean>(false);
+  const [isRouteModalOpen, setIsRouteModalOpen] = useState<boolean>(false);
   const [isClaimingTicket, setIsClaimingTicket] = useState<boolean>(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [isShiftReleased, setIsShiftReleased] = useState<boolean>(false);
@@ -357,6 +360,25 @@ export const App: React.FC = () => {
     setActiveIncident(null);
     AuthService.clearSession();
     setSession(null);
+  };
+
+  const handleRouteUpdated = (newManifest: RouteManifest) => {
+    setRouteManifest(newManifest);
+    setActiveStopIndex(0);
+    if (session && session.user) {
+      const updatedUser = {
+        ...session.user,
+        assignedRouteId: newManifest.routeId,
+        routeNumber: newManifest.routeNumber,
+        routeName: newManifest.name,
+      };
+      const updatedSession = {
+        ...session,
+        user: updatedUser,
+      };
+      AuthService.saveSession(updatedSession);
+      setSession(updatedSession);
+    }
   };
 
   const handleEndDelegatedShift = async () => {
@@ -801,6 +823,17 @@ export const App: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {!user.isDelegated && (
+            <button
+              onClick={() => setIsRouteModalOpen(true)}
+              className="glass-button p-2 sm:p-2.5 rounded-xl text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 border border-sky-500/30 flex items-center gap-1.5 text-xs font-semibold active:scale-95 cursor-pointer"
+              title="Configure Route / Import KML & GPX"
+            >
+              <RouteIcon className="w-4 h-4" />
+              <span className="hidden sm:inline">Route</span>
+            </button>
+          )}
+
           {!user.isDelegated && (
             <button
               onClick={() => setIsDelegateModalOpen(true)}
@@ -1590,6 +1623,20 @@ export const App: React.FC = () => {
           busNumber={session.user.licensePlate || session.user.busNumber || 'CAMPUS-01'}
           isOpen={isDelegateModalOpen}
           onClose={() => setIsDelegateModalOpen(false)}
+        />
+      )}
+
+      {/* Driver & Bus In-Charge Route Configuration Kiosk (Sprint 21) */}
+      {session && (
+        <RouteConfigModal
+          isOpen={isRouteModalOpen}
+          onClose={() => setIsRouteModalOpen(false)}
+          token={session.token}
+          assignedBusId={session.user.assignedBusId || session.user.busNumber || 'bus-101'}
+          busNumber={session.user.licensePlate || session.user.busNumber || 'CAMPUS-01'}
+          currentRouteNumber={activeCorridor.routeNumber}
+          currentRouteName={activeCorridor.name}
+          onRouteUpdated={handleRouteUpdated}
         />
       )}
     </div>
