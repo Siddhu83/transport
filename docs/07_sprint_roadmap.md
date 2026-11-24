@@ -14,7 +14,8 @@ This document details the master engineering roadmap for developing, testing, an
 - **Phase 7 (Sprint 18):** Spatial Safety & Off-Route Detour Detection Engine
 - **Phase 8 (Sprints 19–21):** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
 - **Phase 9 (Sprint 22):** Frontend UX Polish, 404 Resilience, Skeletons & SEO/PWA Discoverability
-- **Phase 10 (Sprints 23–24):** Infrastructure Hardening, Stress Testing & Production Rollout
+- **Phase 10 (Sprints 23–24):** Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
+- **Phase 11 (Sprints 25–26):** Infrastructure Hardening, Stress Testing & Production Rollout
 
 ---
 
@@ -31,7 +32,8 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | Weeks 35–36 | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | Weeks 37–39 | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
 | **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | Week 40 | 404 Page, Skeleton Loaders, SEO & PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
-| **Phase 10: Hardening & Production** | Sprints 23–24 | Weeks 41–44 | Circuit Breakers, Health Probes & Load Test | Production Launch for 100 Buses & 2,000+ Students |
+| **Phase 10: Native Android Doze-Proof APK** | Sprints 23–24 | Weeks 41–43 | Kotlin `ForegroundService`, Bridge & APK Build | Screen-Lock Survival GPS & Native Batch-Drain Outside WebView |
+| **Phase 11: Hardening & Production** | Sprints 25–26 | Weeks 44–47 | Circuit Breakers, Health Probes & Load Test | Production Launch for 100 Buses & 2,000+ Students |
 
 ---
 
@@ -379,9 +381,53 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.10 Phase 10: System Hardening, Stress Testing & Production Rollout
+### 3.10 Phase 10: Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
 
-#### Sprint 23: System Hardening, Circuit Breakers & Health Probes
+#### Sprint 23: Android Gradle Scaffolding, Kotlin Foreground `TrackingService` & Battery Exemption Plugin
+- **Objective:** Replace browser-bound JS timers in Android APK mode with a native Kotlin `ForegroundService` (`FusedLocationProviderClient` + `OkHttp` + `PARTIAL_WAKE_LOCK`) so location telemetry survives screen lock, app minimization, and Android Doze Mode.
+- **Key Tasks:**
+  1. **Capacitor Android Gradle Workspace Scaffolding:**
+     - Initialize full Android Gradle wrapper, `build.gradle`, `MainActivity.kt`, and `strings.xml` inside `DRIVER_APP/android/`.
+     - Preserve & verify permissions in `AndroidManifest.xml`: `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `WAKE_LOCK`, `POST_NOTIFICATIONS`, and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+     - Add `com.google.android.gms:play-services-location` and `com.squareup.okhttp3:okhttp` dependencies, plus network security config for production HTTPS and local LAN Wi-Fi HTTP testing.
+  2. **Native Kotlin `TrackingService.kt` (`ForegroundService` Engine):**
+     - Create `transit_driver_tracking_channel` (`IMPORTANCE_LOW`) notification channel and invoke `startForeground()` immediately in `onStartCommand()`.
+     - Acquire `PowerManager.PARTIAL_WAKE_LOCK` during active shifts (`ON_DUTY`) to prevent CPU suspension on screen lock.
+     - Poll hardware GPS via `FusedLocationProviderClient` (`PRIORITY_HIGH_ACCURACY`, 5,000ms interval) and post `TelemetryPingData` directly to `POST /api/v1/telemetry/ping` using native `OkHttpClient` on a background executor thread.
+     - Persist shift config (`busId`, `routeId`, `authToken`, `apiEndpoint`, `batchDrainEndpoint`, `passengerCount`, `isEmergency`) in `SharedPreferences` so pings continue even if the WebView UI is evicted.
+     - Implement a 20-ping native offline FIFO queue in `SharedPreferences` that drains via `POST /api/v1/telemetry/batch-drain` on `ConnectivityManager.NetworkCallback` restoration, and emit an `OFF_DUTY` beacon upon `stopService`.
+  3. **Custom Capacitor Bridge (`DriverTelemetryPlugin.kt`):**
+     - Register plugin in `MainActivity.kt` exposing `startService`, `stopService`, `updateState`, `getStatus`, `checkBatteryOptimization`, and `requestBatteryExemption`.
+     - Trigger native Android `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` intent directly instead of third-party stub settings.
+- **Deliverables & Definition of Done (DoD):**
+  - Clean Gradle compilation (`assembleDebug`) with zero manifest or permission conflicts.
+  - Persistent status-bar notification stays pinned whenever shift is active; GPS pings continue firing every 5 seconds inside native Kotlin even when screen is locked or WebView is backgrounded.
+- **Contract Mappings:** [06_resilience_and_failure_modes.md §2](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#2-android-doze-mode--background-survival), [03_telemetry_and_realtime_protocol.md §2](https://github.com/Siddhu83/transport/docs/03_telemetry_and_realtime_protocol.md#2-ingestion-interface-contract-driver--backend).
+
+#### Sprint 24: TypeScript Dual-Mode Bridge, APK Distribution Pipeline & Real-Device Doze Validation
+- **Objective:** Connect `DRIVER_APP` React services cleanly to the native Android plugin via `Capacitor.isNativePlatform()` while preserving full Browser/PWA execution for relief drivers, package the installable APK, and verify lock-screen survival on physical Android hardware.
+- **Key Tasks:**
+  1. **Typed Native Capacitor Interface (`DRIVER_APP/src/services/nativeBridge.ts`):**
+     - Define TypeScript contracts for `DriverTelemetryPlugin` via `registerPlugin('DriverTelemetry')`.
+  2. **Battery Exemption Bridge Update (`batteryOptimization.ts`):**
+     - Replace missing `NativeSettings` stub with direct calls to `DriverTelemetry.checkBatteryOptimization()` and `DriverTelemetry.requestBatteryExemption()`.
+  3. **Dual-Mode Daemon Switch (`trackingDaemon.ts`):**
+     - Branch cleanly at runtime:
+       - **Native Android APK (`Capacitor.isNativePlatform() && getPlatform() === 'android'`):** Delegate `startTracking`, `stopTracking`, `updatePassengerCount`, and `setEmergencyStatus` to `DriverTelemetry`; hydrate React HUD state via `getStatus()` on `visibilitychange` + 1s interval; skip JS Web Worker timers & browser geolocation to eliminate duplicate pings.
+       - **Browser / PWA (`!isNative`):** Keep existing Web Worker `backgroundTimer` + `navigator.geolocation` + Screen Wake Lock path intact for Chrome/Safari relief driver QR links.
+  4. **APK Packaging & Real-Device Validation Matrix:**
+     - Run `npm --prefix DRIVER_APP run build` + `npx cap sync android` + `./gradlew assembleDebug` / `assembleRelease` to produce downloadable `anits-driver.apk`.
+     - Execute physical Android device verification: 10+ minute screen-locked Doze Mode ping continuity, Airplane Mode 30s native offline ring-buffer drain check, and Chrome PWA regression check.
+- **Deliverables & Definition of Done (DoD):**
+  - Installable `anits-driver.apk` passes 10-minute locked-screen Doze Mode endurance test with zero dropped telemetry windows.
+  - Web PWA URL works seamlessly in mobile Chrome for temporary delegated drivers without native errors.
+- **Contract Mappings:** [05_frontend_guidelines.md §5.2](https://github.com/Siddhu83/transport/docs/05_frontend_guidelines.md#52-driver-tracking-console-distraction-free-kiosk), [06_resilience_and_failure_modes.md §3](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#3-cellular-dead-zones--batch-drain-protocol).
+
+---
+
+### 3.11 Phase 11: System Hardening, Stress Testing & Production Rollout
+
+#### Sprint 25: System Hardening, Circuit Breakers & Health Probes
 - **Objective:** Enforce infrastructure resilience, database statement timeouts, circuit breaker fallbacks, and health checks.
 - **Key Tasks:**
   1. Implement Fastify circuit breakers tripping at \(> 50\%\) failure rate within 10s window (returning HTTP 503).
@@ -393,7 +439,7 @@ This document details the master engineering roadmap for developing, testing, an
   - Health probes integrated for Docker container orchestrator monitoring.
 - **Contract Mappings:** [06_resilience_and_failure_modes.md §4](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#4-database--cache-circuit-breakers), [06_resilience_and_failure_modes.md §5](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#5-health-probes--disaster-triage-matrix).
 
-#### Sprint 24: End-to-End Stress Testing, Security Audit & Production Launch
+#### Sprint 26: End-to-End Stress Testing, Security Audit & Production Launch
 - **Objective:** Conduct high-throughput load testing, security penetration testing, 5-bus pilot field test, and deploy to production environment.
 - **Key Tasks:**
   1. Conduct K6 load test simulating 100 concurrent drivers emitting telemetry at 2-second intervals while 2,000 student SSE streams run concurrently.
@@ -442,7 +488,11 @@ This document details the master engineering roadmap for developing, testing, an
                                                                                                     │
   ┌─────────────────────────────────────────────────────────────────────────────────────────────────┘
   ▼
-[Sprint 22: UX Polish, 404 & SEO/PWA] ──▶ [Sprint 23: Circuit Breakers & Health Probes] ──▶ [Sprint 24: Stress Testing & Launch]
+[Sprint 22: UX Polish, 404 & SEO/PWA] ──▶ [Sprint 23: Kotlin Foreground Service] ──▶ [Sprint 24: Dual-Mode Bridge & APK]
+                                                                                                     │
+  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┘
+  ▼
+[Sprint 25: Circuit Breakers & Health Probes] ──▶ [Sprint 26: Stress Testing & Production Launch]
 ```
 
 ### Technical Component Mapping Matrix
@@ -469,10 +519,12 @@ This document details the master engineering roadmap for developing, testing, an
 | **Sprint 18** | Sprint 3, 14 | `src/services/geofenceEngine.ts`, `RideStatusSheet.tsx` | Protocol §2, Frontend §5.1 | Medium |
 | **Sprint 19** | Sprint 2, 14 | `src/modules/routes/routes.service.ts`, `src/services/routeParser.ts` | Req §2.2, Protocol §2 | Medium |
 | **Sprint 20** | Sprint 19 | `frontend/src/pages/admin/RouteStudio.tsx`, `ControlTower.tsx` | Frontend §5.3, Req §3.3 | Medium |
-| **Sprint 21** | Sprint 19 | `DRIVER_APP/src/pages/RouteConfigModal.tsx`, `App.tsx` | Frontend §5.2, Req §3.2 | Medium |
-| **Sprint 22** | Sprint 5, 13 | `frontend/src/pages/NotFoundPage.tsx`, `index.html`, `manifest.webmanifest` | Frontend §2, Req §4.2 | Low |
-| **Sprint 23** | Sprint 3, 11 | `src/infrastructure/circuitBreaker.ts`, `src/modules/health/*` | Resilience §4, Resilience §5 | High |
-| **Sprint 24** | All (1–23) | `tests/load/k6-telemetry.js`, Deployment configs | Req §4, Arch §5 | Critical |
+| **Sprint 21** | Sprint 19 | `DRIVER_APP/src/components/RouteConfigModal.tsx`, `App.tsx` | Frontend §5.2, Req §3.2 | Medium |
+| **Sprint 22** | Sprint 5, 13 | `NotFoundPage.tsx`, `PageLoader.tsx`, `index.html`, `manifest.json` | Frontend §2, Req §4.2 | Low |
+| **Sprint 23** | Sprint 7, 8 | `DRIVER_APP/android/.../TrackingService.kt`, `DriverTelemetryPlugin.kt` | Resilience §2, Protocol §2 | High |
+| **Sprint 24** | Sprint 23 | `nativeBridge.ts`, `trackingDaemon.ts`, `batteryOptimization.ts`, APK | Frontend §5.2, Resilience §3 | High |
+| **Sprint 25** | Sprint 3, 11 | `src/infrastructure/circuitBreaker.ts`, `src/modules/health/*` | Resilience §4, Resilience §5 | High |
+| **Sprint 26** | All (1–25) | `tests/load/k6-telemetry.js`, Deployment configs | Req §4, Arch §5 | Critical |
 
 ---
 
