@@ -220,3 +220,27 @@ model StudentProfile {
 | `PATCH` | `/api/v1/enrollment/incharge/renew` | `BUS_INCHARGE` | In-Charge enters receipt number and marks student pass as renewed |
 | `GET` | `/api/v1/analytics/stop-capacity-heatmap` | `SUPER_ADMIN` | Compares student registrations per stop against bus capacities |
 | `POST` | `/api/v1/admin/rollover/archive-batch` | `SUPER_ADMIN` | Archives graduating batch students at the end of the academic year |
+| `POST` | `/api/v1/fleet/broadcast` | `SUPER_ADMIN` | Pushes priority fleet announcement banner across SSE stream |
+
+---
+
+## 7. Version 2 Auxiliary Features: Commuter Intelligence & Fleet Broadcasts
+
+### 7.1 "Pin My Bus" & Multi-Stop Landmark Search (Student PWA)
+1. **Persistent Bus Pinning:**
+   - Stores the commuter's primary bus in browser `localStorage` (`ats_pinned_bus_id`).
+   - On opening the student PWA, automatically centers the WebGL map canvas on the pinned vehicle and opens the `RideStatusSheet` with zero clicks or manual fleet browsing.
+   - 1-tap unpin / switch bus toggle directly from the header card.
+2. **Multi-Stop & Boarding Point Search:**
+   - Extends the search index to include all stops along route corridors.
+   - Searching for a stop or landmark (e.g., *"Tagarapuvalasa Junction"*, *"Anandapuram Toll Gate"*, *"Clock Tower"*) returns all active buses whose route traverses that stop, sorted by live ETA and real-time distance.
+
+### 7.2 Real-Time Fleet Broadcast Engine (Control Tower -> Fleet & Students)
+1. **Administrative Broadcast Dispatcher:**
+   - Super Admin can compose priority alert banners from the Control Tower (e.g. weather alerts, schedule shifts, highway diversions).
+   - Severity tiers: `INFO` (Blue), `WARNING` (Amber), `EMERGENCY` (Red).
+2. **Redis Pub/Sub & SSE Broadcast Channel:**
+   - Broadcast events published to Redis channel `channel:fleet_broadcast`.
+   - Propagated instantly via Fastify SSE connection to all active Student PWAs and Driver Consoles with zero database writes.
+   - Displayed as a prominent, dismissible ticker at the top of the screen with optional auto-expiry.
+
