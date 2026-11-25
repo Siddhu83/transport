@@ -1,8 +1,8 @@
-# 07. 20-Sprint Engineering Roadmap & Master Execution Plan
+# 07. Master Engineering Roadmap & Sprint Execution Plan
 
 ## 1. Executive Summary & Delivery Strategy
 
-This document details the **20-Sprint (40-Week)** master engineering roadmap for developing, testing, and deploying the College Transport Management System. The roadmap is structured around the **Decoupled Dual-Plane Architecture** defined in [02. System Architecture & Topology](https://github.com/Siddhu83/transport/docs/02_system_architecture.md), ensuring strict isolation between the **High-Frequency Ingestion Hot Path** (Fastify + Redis 7 + SSE) and the **Transactional Persistence Cold Path** (Prisma + Supabase PostgreSQL).
+This document details the master engineering roadmap for developing, testing, and deploying the College Transport Management System. The roadmap is structured around the **Decoupled Dual-Plane Architecture** defined in [02. System Architecture & Topology](https://github.com/Siddhu83/transport/docs/02_system_architecture.md), ensuring strict isolation between the **High-Frequency Ingestion Hot Path** (Fastify + Redis 7 + SSE) and the **Transactional Persistence Cold Path** (Prisma + Supabase PostgreSQL).
 
 ### Delivery Velocity & Milestones:
 - **Phase 1 (Sprints 1–3):** Foundation, Infrastructure & Telemetry Ingestion Engine
@@ -12,7 +12,9 @@ This document details the **20-Sprint (40-Week)** master engineering roadmap for
 - **Phase 5 (Sprints 13–15):** Student PWA & APSRTC-Inspired Dynamic Route Manifest Engine
 - **Phase 6 (Sprints 16–17):** Shift Continuity & Ephemeral QR Delegation Engine
 - **Phase 7 (Sprint 18):** Spatial Safety & Off-Route Detour Detection Engine
-- **Phase 8 (Sprints 19–20):** Infrastructure Hardening, Stress Testing & Production Rollout
+- **Phase 8 (Sprints 19–21):** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
+- **Phase 9 (Sprint 22):** Frontend UX Polish, 404 Resilience, Skeletons & SEO/PWA Discoverability
+- **Phase 10 (Sprints 23–24):** Infrastructure Hardening, Stress Testing & Production Rollout
 
 ---
 
@@ -27,7 +29,9 @@ This document details the **20-Sprint (40-Week)** master engineering roadmap for
 | **Phase 5: Student PWA & Linear Tracking** | Sprints 13–15 | Weeks 25–30 | Student PWA & APSRTC Stop Manifest Engine | Dynamic Geofence Snapping & Linear Timeline UI Sync |
 | **Phase 6: Shift Continuity & QR Delegation** | Sprints 16–17 | Weeks 31–34 | Delegated QR Session & Relief Driver Portal | Zero-PII 4-Hour Shift Delegation & Real-Time Telemetry Audit |
 | **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | Weeks 35–36 | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
-| **Phase 8: Hardening & Production** | Sprints 19–20 | Weeks 37–40 | System Hardening, Circuit Breakers & Audit | Production Launch for 100 Buses & 2,000+ Students |
+| **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | Weeks 37–39 | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
+| **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | Week 40 | 404 Page, Skeleton Loaders, SEO & PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
+| **Phase 10: Hardening & Production** | Sprints 23–24 | Weeks 41–44 | Circuit Breakers, Health Probes & Load Test | Production Launch for 100 Buses & 2,000+ Students |
 
 ---
 
@@ -343,9 +347,41 @@ This document details the **20-Sprint (40-Week)** master engineering roadmap for
 
 ---
 
-### 3.9 Phase 9: System Hardening, Stress Testing & Production Rollout
+### 3.9 Phase 9: Frontend UX Polish, 404 Resilience, Skeletons & SEO/PWA Discoverability
 
-#### Sprint 22: System Hardening, Circuit Breakers & Health Probes
+#### Sprint 22: Aesthetic 404 Grace Page, Page Skeleton Loaders & Core SEO / PWA Metadata
+- **Objective:** Eliminate layout shifts, handle dead-end routes gracefully with a branded 404 page, provide smooth skeleton states during map/route loads, and implement full SEO, social OpenGraph unfurls, and PWA discoverability.
+- **Key Tasks:**
+  1. **Aesthetic 404 Route Terminus Page (`NotFoundPage.tsx`):**
+     - Add catch-all wildcard (`path="*"`) in `frontend/src/App.tsx`.
+     - Dark obsidian transit styling with high-contrast amber/blue warning badges and themed iconography (*"Route Terminus • Corridor Not Found"*).
+     - Direct navigation CTAs: *"Return to Live Radar"* (`/`), *"Control Tower"* (`/admin`), and *"Route Studio"* (`/admin/route-studio`).
+     - Matching 404 handling in `DRIVER_APP` for malformed deep links.
+  2. **Page Skeletons, Map Loading States & Code Splitting:**
+     - Transit Radar pulsing radar loader over `FleetCanvas` while MapLibre GL JS loads tiles and styles (preventing jarring black/white flashes).
+     - Route Studio and Control Tower skeleton loaders while initial telemetry and route catalogs synchronize.
+     - Lazy-load page-level route components (`React.lazy` and `Suspense`) to minimize initial JavaScript bundle size.
+  3. **Core SEO, OpenGraph Meta & JSON-LD Structured Data:**
+     - Semantic HTML meta tags in `frontend/index.html` (title, description, canonical link, viewport with `viewport-fit=cover`).
+     - Open Graph (`og:type`, `og:title`, `og:description`, `og:image`, `og:url`, `og:site_name`) and Twitter Card (`summary_large_image`) tags for rich social sharing cards on WhatsApp, Slack, and X.
+     - Schema.org JSON-LD structured data declaring the college transit system as a `TransportationService` with geographical coverage.
+     - Client-side dynamic document title hook (`useDocumentTitle`) synchronizing tab titles on route transitions (e.g. *"ANITS Transit • Live Fleet Radar"*, *"ANITS Transit • Control Tower"*, *"404 • Lost in Transit"*).
+  4. **PWA Manifest, Favicons, robots.txt & sitemap.xml:**
+     - Modern `manifest.webmanifest` with theme color `#0b0f17`, standalone display mode, navigation categories, and SVG / PNG icon definitions.
+     - Production `robots.txt` permitting indexation of public transit pages while disallowing sensitive administrative endpoints.
+     - Static `sitemap.xml` registering public entry points for search engines.
+- **Deliverables & Definition of Done (DoD):**
+  - Navigating to any invalid path (e.g. `/unknown-corridor`) smoothly renders `NotFoundPage` without unhandled console errors or broken navigation.
+  - Zero layout shifts (CLS < 0.05) during map initialization and route manifest loading.
+  - Validated Open Graph tags and JSON-LD schema using Google Rich Results / OpenGraph lint standards.
+  - Lighthouse SEO & PWA audit score $\ge 95/100$.
+- **Contract Mappings:** [05_frontend_guidelines.md §2](https://github.com/Siddhu83/transport/docs/05_frontend_guidelines.md#2-design-system--visual-hierarchy), [01_requirements_and_roles.md §4.2](https://github.com/Siddhu83/transport/docs/01_requirements_and_roles.md#42-reliability--availability).
+
+---
+
+### 3.10 Phase 10: System Hardening, Stress Testing & Production Rollout
+
+#### Sprint 23: System Hardening, Circuit Breakers & Health Probes
 - **Objective:** Enforce infrastructure resilience, database statement timeouts, circuit breaker fallbacks, and health checks.
 - **Key Tasks:**
   1. Implement Fastify circuit breakers tripping at \(> 50\%\) failure rate within 10s window (returning HTTP 503).
@@ -357,7 +393,7 @@ This document details the **20-Sprint (40-Week)** master engineering roadmap for
   - Health probes integrated for Docker container orchestrator monitoring.
 - **Contract Mappings:** [06_resilience_and_failure_modes.md §4](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#4-database--cache-circuit-breakers), [06_resilience_and_failure_modes.md §5](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#5-health-probes--disaster-triage-matrix).
 
-#### Sprint 23: End-to-End Stress Testing, Security Audit & Production Launch
+#### Sprint 24: End-to-End Stress Testing, Security Audit & Production Launch
 - **Objective:** Conduct high-throughput load testing, security penetration testing, 5-bus pilot field test, and deploy to production environment.
 - **Key Tasks:**
   1. Conduct K6 load test simulating 100 concurrent drivers emitting telemetry at 2-second intervals while 2,000 student SSE streams run concurrently.
@@ -406,7 +442,7 @@ This document details the **20-Sprint (40-Week)** master engineering roadmap for
                                                                                                     │
   ┌─────────────────────────────────────────────────────────────────────────────────────────────────┘
   ▼
-[Sprint 22: Circuit Breakers & Probes] ──▶ [Sprint 23: Load Testing & Production Launch]
+[Sprint 22: UX Polish, 404 & SEO/PWA] ──▶ [Sprint 23: Circuit Breakers & Health Probes] ──▶ [Sprint 24: Stress Testing & Launch]
 ```
 
 ### Technical Component Mapping Matrix
@@ -434,8 +470,9 @@ This document details the **20-Sprint (40-Week)** master engineering roadmap for
 | **Sprint 19** | Sprint 2, 14 | `src/modules/routes/routes.service.ts`, `src/services/routeParser.ts` | Req §2.2, Protocol §2 | Medium |
 | **Sprint 20** | Sprint 19 | `frontend/src/pages/admin/RouteStudio.tsx`, `ControlTower.tsx` | Frontend §5.3, Req §3.3 | Medium |
 | **Sprint 21** | Sprint 19 | `DRIVER_APP/src/pages/RouteConfigModal.tsx`, `App.tsx` | Frontend §5.2, Req §3.2 | Medium |
-| **Sprint 22** | Sprint 3, 11 | `src/infrastructure/circuitBreaker.ts`, `src/modules/health/*` | Resilience §4, Resilience §5 | High |
-| **Sprint 23** | All (1–22) | `tests/load/k6-telemetry.js`, Deployment configs | Req §4, Arch §5 | Critical |
+| **Sprint 22** | Sprint 5, 13 | `frontend/src/pages/NotFoundPage.tsx`, `index.html`, `manifest.webmanifest` | Frontend §2, Req §4.2 | Low |
+| **Sprint 23** | Sprint 3, 11 | `src/infrastructure/circuitBreaker.ts`, `src/modules/health/*` | Resilience §4, Resilience §5 | High |
+| **Sprint 24** | All (1–23) | `tests/load/k6-telemetry.js`, Deployment configs | Req §4, Arch §5 | Critical |
 
 ---
 
