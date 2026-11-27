@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { useLocation, useNavigate, Routes, Route } from 'react-router-dom';
 import { FleetCanvas, VehicleFeatureProperties } from './components/map/FleetCanvas';
 import { useTelemetryStream } from './hooks/useTelemetryStream';
 import { useFleetInterpolation } from './hooks/useFleetInterpolation';
@@ -7,11 +7,20 @@ import { MobileHeader } from './components/mobile/MobileHeader';
 import { RideStatusSheet } from './components/mobile/RideStatusSheet';
 import { MobileNavBar, NavTab } from './components/mobile/MobileNavBar';
 import { SettingsView } from './components/mobile/SettingsView';
-import { ControlTower } from './pages/admin/ControlTower';
-import { RouteStudio } from './pages/admin/RouteStudio';
+import { PageLoader } from './components/common/PageLoader';
+import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { Bus, AlertCircle, X } from 'lucide-react';
 
-export const App: React.FC = () => {
+const ControlTower = lazy(() => import('./pages/admin/ControlTower'));
+const RouteStudio = lazy(() => import('./pages/admin/RouteStudio'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+
+interface StudentTransitShellProps {
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+}
+
+const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onToggleTheme }) => {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -23,27 +32,25 @@ export const App: React.FC = () => {
   };
 
   const activeTab = getTabFromPath(location.pathname);
+
+  useDocumentTitle(
+    activeTab === 'mybus'
+      ? 'My Bus ETA'
+      : activeTab === 'settings'
+      ? 'Settings'
+      : 'Live Fleet Radar',
+    activeTab === 'mybus'
+      ? 'Real-time bus tracking, upcoming stop timeline, and driver contact info.'
+      : activeTab === 'settings'
+      ? 'Customize transit display theme, fullscreen mode, and telemetry preferences.'
+      : 'Real-time college bus GPS tracking, live arrival ETAs, and campus transit map.'
+  );
+
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [recenterTrigger, setRecenterTrigger] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
-
-  // Theme Management (Default Dark Obsidian)
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('ats_theme');
-    return saved === 'light' || saved === 'dark' ? saved : 'dark';
-  });
-
-  // Theme Synchronizer
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('ats_theme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
 
   // Fullscreen Synchronizer (Handles Esc key, back gesture, and programmatic toggles)
   useEffect(() => {
@@ -151,16 +158,6 @@ export const App: React.FC = () => {
     setSearchQuery('');
     setRecenterTrigger((prev) => prev + 1);
   };
-
-  // Super Admin Route Studio (Sprint 20)
-  if (location.pathname.startsWith('/admin/route-studio') || location.pathname.startsWith('/admin/routes')) {
-    return <RouteStudio />;
-  }
-
-  // Super Admin Control Tower HUD Route (Sprint 12)
-  if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/control-tower')) {
-    return <ControlTower />;
-  }
 
   return (
     <div className="relative w-screen h-screen overflow-hidden select-none bg-theme-canvas text-theme-main font-sans">
@@ -279,7 +276,7 @@ export const App: React.FC = () => {
       {activeTab === 'settings' && (
         <SettingsView
           theme={theme}
-          onToggleTheme={toggleTheme}
+          onToggleTheme={onToggleTheme}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
           latencyMs={latencyMs}
@@ -296,6 +293,41 @@ export const App: React.FC = () => {
         hasActiveBus={Boolean(selectedBusId)}
       />
     </div>
+  );
+};
+
+export const App: React.FC = () => {
+  // Theme Management (Default Dark Obsidian)
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('ats_theme');
+    return saved === 'light' || saved === 'dark' ? saved : 'dark';
+  });
+
+  // Theme Synchronizer across Student PWA, Admin & 404 routes
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('ats_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const studentShell = <StudentTransitShell theme={theme} onToggleTheme={toggleTheme} />;
+
+  return (
+    <Suspense fallback={<PageLoader label="Loading ANITS Transit..." />}>
+      <Routes>
+        <Route path="/" element={studentShell} />
+        <Route path="/mybus" element={studentShell} />
+        <Route path="/settings" element={studentShell} />
+        <Route path="/admin" element={<ControlTower />} />
+        <Route path="/control-tower" element={<ControlTower />} />
+        <Route path="/admin/route-studio" element={<RouteStudio />} />
+        <Route path="/admin/routes" element={<RouteStudio />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
   );
 };
 
