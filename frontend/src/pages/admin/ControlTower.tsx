@@ -22,6 +22,8 @@ import {
 import { useTelemetryStream } from '../../hooks/useTelemetryStream';
 import { useFleetInterpolation } from '../../hooks/useFleetInterpolation';
 import { VehicleFeatureProperties } from '../../components/map/FleetCanvas';
+import { MapCanvasLoader, SidebarSkeleton } from '../../components/common/PageLoader';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { ENDPOINTS } from '../../config/api';
 
 // Geodesic circle generator for 5km SOS incident perimeter
@@ -78,6 +80,11 @@ export interface ActiveSosIncident {
 
 export const ControlTower: React.FC = () => {
   const navigate = useNavigate();
+
+  useDocumentTitle(
+    'Control Tower',
+    'Super Admin live fleet oversight, off-route detour monitoring, and emergency dispatch console.'
+  );
 
   // Map Refs & State
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -772,7 +779,9 @@ export const ControlTower: React.FC = () => {
 
         {/* Vehicle Roster List */}
         <div className="flex-1 overflow-y-auto divide-y divide-slate-800/50 p-2 space-y-1">
-          {filteredVehicles.length === 0 ? (
+          {!isConnected && vehicles.length === 0 ? (
+            <SidebarSkeleton count={5} />
+          ) : filteredVehicles.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-xs">
               No vehicles matching active filter criteria
             </div>
@@ -918,6 +927,7 @@ export const ControlTower: React.FC = () => {
 
         {/* Map Container */}
         <div ref={mapContainerRef} className="w-full h-full bg-[#0b0f17]" />
+        {!mapLoaded && <MapCanvasLoader label="Initializing Control Tower Radar..." />}
 
         {/* Map Control Buttons (Floating Right Stack) */}
         <div className="absolute right-4 bottom-6 z-10 flex flex-col gap-2">
@@ -1035,3 +1045,5 @@ export const ControlTower: React.FC = () => {
     </div>
   );
 };
+
+export default ControlTower;
