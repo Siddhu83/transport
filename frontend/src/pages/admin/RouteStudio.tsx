@@ -14,7 +14,10 @@ import {
   FileCode,
   Save,
   Route as RouteIcon,
+  Loader2,
 } from 'lucide-react';
+import { MapCanvasLoader } from '../../components/common/PageLoader';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { ENDPOINTS } from '../../config/api';
 
 interface StudioStop {
@@ -34,6 +37,11 @@ interface GeocodingResult {
 
 export const RouteStudio: React.FC = () => {
   const navigate = useNavigate();
+
+  useDocumentTitle(
+    'Route Studio',
+    'Interactive corridor builder and Google My Maps KML/GPX fleet route importer.'
+  );
 
   // Mode: 'STUDIO' (Pathway A: Interactive Map) or 'IMPORT' (Pathway C: KML/GPX)
   const [mode, setMode] = useState<'STUDIO' | 'IMPORT'>('STUDIO');
@@ -855,7 +863,16 @@ export const RouteStudio: React.FC = () => {
       {/* 2. Map Canvas Studio Preview */}
       <main className="relative flex-1 h-full bg-[#090d14]">
         <div ref={mapContainerRef} className="w-full h-full" />
+        {!mapLoaded && <MapCanvasLoader label="Loading Route Studio Canvas..." />}
+        {mapLoaded && isRouting && (
+          <div className="absolute top-4 right-4 z-10 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-blue-500/40 text-blue-300 text-xs font-bold flex items-center gap-2 shadow-xl backdrop-blur-md">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+            <span>Snapping road polyline...</span>
+          </div>
+        )}
       </main>
     </div>
   );
 };
+
+export default RouteStudio;
