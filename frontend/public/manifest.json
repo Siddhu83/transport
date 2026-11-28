@@ -1,15 +1,20 @@
 {
-  "short_name": "ANITS Transport",
+  "id": "/",
+  "short_name": "ANITS Transit",
   "name": "ANITS College Transport System",
-  "description": "Sub-Second Fleet Tracking & Bus Arrival Portal",
+  "description": "Sub-Second Fleet Telemetry Tracking & Live Bus Arrival Portal",
+  "lang": "en-IN",
+  "scope": "/",
+  "start_url": "/",
+  "categories": ["navigation", "utilities", "education"],
   "icons": [
     {
-      "src": "favicon.svg",
+      "src": "/favicon.svg",
       "type": "image/svg+xml",
-      "sizes": "512x512 192x192 64x64 32x32"
+      "sizes": "512x512 192x192 64x64 32x32",
+      "purpose": "any maskable"
     }
   ],
-  "start_url": "/",
   "background_color": "#0b0f17",
   "theme_color": "#0f172a",
   "display": "standalone",
