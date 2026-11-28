@@ -4,10 +4,34 @@
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <meta name="viewport"
-    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ANITS TRANSPORT SYSTEM</title>
+  <link rel="apple-touch-icon" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ANITS Campus Transit • Live Fleet Radar</title>
+  <meta name="description"
+    content="Real-time college bus GPS telemetry tracking, sub-minute stop arrival ETAs, corridor maps, and emergency transit assistance for ANITS Campus." />
+  <meta name="keywords"
+    content="ANITS Transport, ANITS Bus Tracking, College Bus Live Location, Campus Transit Radar, Student Bus ETA" />
+  <meta name="author" content="ANITS Transport Cell" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://transit.anits.edu.in/" />
   <link rel="manifest" href="/manifest.json" />
+
+  <!-- Open Graph / Social Unfurl Cards -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ANITS Campus Transit" />
+  <meta property="og:title" content="ANITS Campus Transit • Live Fleet Radar" />
+  <meta property="og:description"
+    content="Track your college bus in real time with 60 FPS live radar, accurate stop ETAs, and instant detour alerts." />
+  <meta property="og:url" content="https://transit.anits.edu.in/" />
+  <meta property="og:image" content="https://transit.anits.edu.in/favicon.svg" />
+  <meta property="og:locale" content="en_IN" />
+
+  <!-- Twitter Card Metadata -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ANITS Campus Transit • Live Fleet Radar" />
+  <meta name="twitter:description"
+    content="Real-time college bus GPS tracking, live arrival ETAs, and interactive corridor maps for students and faculty." />
+  <meta name="twitter:image" content="https://transit.anits.edu.in/favicon.svg" />
 
   <!-- Fullscreen & Standalone Web App Meta Tags -->
   <meta name="mobile-web-app-capable" content="yes" />
@@ -15,6 +39,30 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ANITS Transit" />
   <meta name="theme-color" content="#0b0f17" />
+
+  <!-- Schema.org Structured Data (TransportationService) -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TransportationService",
+      "name": "ANITS Campus Transport System",
+      "description": "Real-time GPS telemetry tracking and live ETA portal for ANITS college fleet buses.",
+      "url": "https://transit.anits.edu.in/",
+      "areaServed": {
+        "@type": "Place",
+        "name": "Visakhapatnam & Tagarapuvalasa Corridor",
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 17.9045,
+          "longitude": 83.4215
+        }
+      },
+      "provider": {
+        "@type": "CollegeOrUniversity",
+        "name": "Anil Neerukonda Institute of Technology and Sciences (ANITS)"
+      }
+    }
+  </script>
 
   <!-- Modern Typography: Poppins & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,6 +74,12 @@
 
 <body
   class="antialiased overflow-hidden selection:bg-amber-500/30 selection:text-amber-200 min-h-screen">
+  <noscript>
+    <div style="padding: 2rem; text-align: center; font-family: sans-serif; color: #f8fafc; background: #0b0f17;">
+      <h1>ANITS Campus Transit</h1>
+      <p>Please enable JavaScript to view live bus GPS positions and arrival ETAs.</p>
+    </div>
+  </noscript>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
