@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /mybus
+Allow: /settings
+
+Disallow: /admin
+Disallow: /control-tower
+Disallow: /api/
+
+Sitemap: https://transit.anits.edu.in/sitemap.xml
