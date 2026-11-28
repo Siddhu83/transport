@@ -83,7 +83,7 @@ export const App: React.FC = () => {
   // Dynamic Route Manifest & APSRTC Stop Sequence State
   const [routeManifest, setRouteManifest] = useState<RouteManifest | null>(null);
   const [activeStopIndex, setActiveStopIndex] = useState<number>(0);
-  const [, setLoadingManifest] = useState<boolean>(false);
+  const [loadingManifest, setLoadingManifest] = useState<boolean>(false);
 
   // Ephemeral Shift Delegation State (Sprint 17)
   const [isDelegateModalOpen, setIsDelegateModalOpen] = useState<boolean>(false);
@@ -592,6 +592,39 @@ export const App: React.FC = () => {
       </span>
     );
   };
+
+  // ---------------------------------------------------------------------------
+  // 404 ROUTE GRACE FALLBACK (Unrecognized Kiosk Path)
+  // ---------------------------------------------------------------------------
+  const currentPathname = typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') || '/' : '/';
+  const isKnownPath = ['/', '/index.html', '/delegate'].includes(currentPathname);
+  if (!isKnownPath) {
+    return (
+      <div className="min-h-screen bg-[#090d14] text-slate-100 font-sans flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-5 shadow-2xl">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <AlertTriangle className="w-8 h-8" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
+              404 • Route Not Found
+            </span>
+            <h1 className="text-xl font-black text-white">Kiosk Path Unavailable</h1>
+            <p className="text-xs text-slate-400">
+              The Driver Console page <span className="font-mono text-slate-200">{currentPathname}</span> does not exist.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.assign('/')}
+            className="w-full py-3.5 px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold uppercase tracking-wider active:scale-95 transition-all cursor-pointer"
+          >
+            Return to Captain Console
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // SHIFT CONCLUDED SCREEN (When Delegated Driver clicks "Release Bus")
@@ -1287,6 +1320,20 @@ export const App: React.FC = () => {
               </div>
 
               <div className="relative space-y-3 text-xs">
+                {loadingManifest && !routeManifest ? (
+                  <div className="space-y-2.5 py-2 animate-pulse" role="status" aria-label="Loading corridor stops">
+                    {[1, 2, 3].map((row) => (
+                      <div key={row} className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80">
+                        <div className="w-6 h-6 rounded-full bg-slate-800 shrink-0" />
+                        <div className="flex-1 space-y-1.5">
+                          <div className="h-3 w-36 rounded bg-slate-800" />
+                          <div className="h-2.5 w-24 rounded bg-slate-800/70" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
                 {displayRows.length > 1 && (
                   <div className="absolute left-[18px] top-[20px] bottom-[20px] w-[2px] bg-slate-800 rounded-full z-0" />
                 )}
@@ -1362,6 +1409,8 @@ export const App: React.FC = () => {
                     </span>
                   </div>
                 ))}
+                  </>
+                )}
               </div>
             </div>
           );
