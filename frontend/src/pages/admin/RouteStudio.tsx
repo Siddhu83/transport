@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { MapCanvasLoader } from '../../components/common/PageLoader';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import { AuthService } from '../../services/AuthService';
 import { ENDPOINTS } from '../../config/api';
 
 interface StudioStop {
@@ -526,7 +527,7 @@ export const RouteStudio: React.FC = () => {
 
     try {
       let res: Response;
-      const token = localStorage.getItem('ats_token') || '';
+      const authHeaders = AuthService.getAuthHeaders();
 
       if (mode === 'IMPORT' && uploadedFile) {
         // Call Import File Endpoint
@@ -534,7 +535,7 @@ export const RouteStudio: React.FC = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...authHeaders,
           },
           body: JSON.stringify({
             fileContent: uploadedFile.content,
@@ -550,7 +551,7 @@ export const RouteStudio: React.FC = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...authHeaders,
           },
           body: JSON.stringify({
             routeNumber: routeNumber.trim(),
@@ -565,6 +566,15 @@ export const RouteStudio: React.FC = () => {
             polylineCoordinates: polylineCoords.length >= 2 ? polylineCoords : undefined,
           }),
         });
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        AuthService.notifyAuthExpired();
+        setStatusNotice({
+          type: 'error',
+          message: 'Admin session expired or unauthorized. Please sign in again.',
+        });
+        return;
       }
 
       if (res.ok) {
