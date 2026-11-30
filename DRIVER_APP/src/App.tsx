@@ -15,7 +15,6 @@ import {
   Lock,
   Mail,
   KeyRound,
-  ShieldCheck,
   UserCheck,
   ShieldAlert,
   AlertOctagon,
@@ -57,8 +56,8 @@ export const App: React.FC = () => {
   const [session, setSession] = useState<AuthSession | null>(() => AuthService.getSession());
 
   // Login Form State
-  const [loginEmail, setLoginEmail] = useState<string>('driver1@transport.college.edu');
-  const [loginPassword, setLoginPassword] = useState<string>('Password123!');
+  const [loginEmail, setLoginEmail] = useState<string>('');
+  const [loginPassword, setLoginPassword] = useState<string>('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
 
@@ -345,11 +344,6 @@ export const App: React.FC = () => {
     } finally {
       setIsLoggingIn(false);
     }
-  };
-
-  const handleQuickLogin = (email: string) => {
-    setLoginEmail(email);
-    setLoginPassword('Password123!');
   };
 
   const handleLogout = () => {
@@ -735,7 +729,7 @@ export const App: React.FC = () => {
                     required
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="driver1@transport.college.edu"
+                    placeholder="captain@transport.college.edu"
                     className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
                   />
                 </div>
@@ -764,34 +758,6 @@ export const App: React.FC = () => {
                 {isLoggingIn ? 'Authenticating...' : 'Sign In To Captain Console'}
               </button>
             </form>
-
-            {/* Local Testing Quick Credentials Pill Box */}
-            <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
-              <p className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
-                Local Test Credentials (1-Tap Fill):
-              </p>
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('driver1@transport.college.edu')}
-                  className="glass-button p-2.5 rounded-xl text-left hover:border-blue-500/50 transition-colors"
-                >
-                  <span className="font-bold text-blue-400 block">Driver #1</span>
-                  <span className="text-slate-400 text-[10px] truncate block">driver1@transport...</span>
-                  <span className="text-slate-500 text-[9px]  ">Pass: Password123!</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('driver2@transport.college.edu')}
-                  className="glass-button p-2.5 rounded-xl text-left hover:border-blue-500/50 transition-colors"
-                >
-                  <span className="font-bold text-sky-400 block">Driver #2</span>
-                  <span className="text-slate-400 text-[10px] truncate block">driver2@transport...</span>
-                  <span className="text-slate-500 text-[9px]  ">Pass: Password123!</span>
-                </button>
-              </div>
-            </div>
           </div>
 
           <p className="text-center text-[11px] text-slate-500">
