@@ -8,6 +8,8 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 export const ENDPOINTS = {
+  AUTH_LOGIN: `${API_BASE_URL}/auth/login`,
+  AUTH_ME: `${API_BASE_URL}/auth/me`,
   TELEMETRY_STREAM: `${API_BASE_URL}/telemetry/stream`,
   TELEMETRY_PING: `${API_BASE_URL}/telemetry/ping`,
   TELEMETRY_BATCH_DRAIN: `${API_BASE_URL}/telemetry/batch-drain`,
