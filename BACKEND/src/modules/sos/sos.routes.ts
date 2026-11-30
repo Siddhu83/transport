@@ -76,10 +76,11 @@ export async function sosRoutes(fastify: FastifyInstance) {
   /**
    * GET /api/v1/sos/active
    * Retrieve all currently active or open emergency incidents
+   * Protected: SUPER_ADMIN, BUS_INCHARGE, DRIVER, DELEGATED_DRIVER
    */
   fastify.get(
     '/active',
-    { preHandler: [authenticate] },
+    { preHandler: [authenticate, requireRoles(Role.SUPER_ADMIN, Role.BUS_INCHARGE, Role.DRIVER, 'DELEGATED_DRIVER')] },
     async (_request, reply) => {
       try {
         const incidents = await getActiveSosIncidents();
