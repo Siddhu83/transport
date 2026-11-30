@@ -195,6 +195,30 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         });
       }
 
+      // Driver Claim Enforcement: Ensure driver only emits for their assigned bus
+      if (request.user.assignedBusId) {
+        const unauthorizedPing = sortedPings.find((p) => p.busId !== request.user.assignedBusId);
+        if (unauthorizedPing) {
+          return reply.code(403).send({
+            statusCode: 403,
+            error: 'Forbidden',
+            message: `Driver is assigned to bus '${request.user.assignedBusId}' and cannot emit coordinates for bus '${unauthorizedPing.busId}'`,
+          });
+        }
+      }
+
+      // Concurrency Lock: Prevent parent driver from emitting telemetry while a substitute driver is active
+      if (request.user.role === Role.DRIVER) {
+        const isDelegatedActive = await isBusDelegationActive(latest.busId, request.user.userId);
+        if (isDelegatedActive) {
+          return reply.code(409).send({
+            statusCode: 409,
+            error: 'Conflict',
+            message: 'Shift is currently delegated to an active substitute driver. Telemetry transmission is paused for primary driver.',
+          });
+        }
+      }
+
       const formattedPing = {
         busId: latest.busId,
         latitude: latest.latitude,
@@ -208,7 +232,15 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         routeId: latest.routeId || '00000000-0000-0000-0000-000000000000',
       };
 
-      const result = await processTelemetryPing(formattedPing);
+      const isDelegated = request.user.role === 'DELEGATED_DRIVER';
+      const driverName = isDelegated
+        ? (request.user.delegateName || request.user.name || 'Substitute Captain')
+        : (request.user.name || 'Fleet Captain');
+      const driverPhone = isDelegated
+        ? (request.user.delegatePhone || '')
+        : (request.user.phone || '+91 98480 00000');
+
+      const result = await processTelemetryPing(formattedPing, { driverName, driverPhone, isDelegated });
 
       return reply.code(200).send({
         statusCode: 200,
