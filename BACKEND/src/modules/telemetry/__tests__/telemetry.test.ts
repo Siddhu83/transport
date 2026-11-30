@@ -146,4 +146,49 @@ describe('High-Frequency Telemetry Ingestion Integration Tests', () => {
 
     assert.equal(res.statusCode, 400);
   });
+
+  test('POST /api/v1/telemetry/batch-drain rejects unauthenticated (401) and unassigned bus (403) requests', async () => {
+    const unauthRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/telemetry/batch-drain',
+      payload: {
+        pings: [
+          {
+            busId: testBusId,
+            routeId: testRouteId,
+            latitude: 17.4435,
+            longitude: 78.3489,
+            speed: 25,
+            heading: 90,
+            accuracy: 5,
+            timestamp: Date.now(),
+          },
+        ],
+      },
+    });
+    assert.equal(unauthRes.statusCode, 401);
+
+    const forbiddenRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/telemetry/batch-drain',
+      headers: {
+        authorization: `Bearer ${driverToken}`,
+      },
+      payload: {
+        pings: [
+          {
+            busId: unassignedBusId,
+            routeId: testRouteId,
+            latitude: 17.4435,
+            longitude: 78.3489,
+            speed: 25,
+            heading: 90,
+            accuracy: 5,
+            timestamp: Date.now(),
+          },
+        ],
+      },
+    });
+    assert.equal(forbiddenRes.statusCode, 403);
+  });
 });
