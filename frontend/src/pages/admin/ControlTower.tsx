@@ -18,12 +18,14 @@ import {
   SlidersHorizontal,
   Compass,
   Route as RouteIcon,
+  LogOut,
 } from 'lucide-react';
 import { useTelemetryStream } from '../../hooks/useTelemetryStream';
 import { useFleetInterpolation } from '../../hooks/useFleetInterpolation';
 import { VehicleFeatureProperties } from '../../components/map/FleetCanvas';
 import { MapCanvasLoader, SidebarSkeleton } from '../../components/common/PageLoader';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import { AuthService } from '../../services/AuthService';
 import { ENDPOINTS } from '../../config/api';
 
 // Geodesic circle generator for 5km SOS incident perimeter
@@ -111,7 +113,13 @@ export const ControlTower: React.FC = () => {
     let isMounted = true;
     const fetchActiveIncidents = async () => {
       try {
-        const res = await fetch(ENDPOINTS.SOS_ACTIVE);
+        const res = await fetch(ENDPOINTS.SOS_ACTIVE, {
+          headers: AuthService.getAuthHeaders(),
+        });
+        if (res.status === 401 || res.status === 403) {
+          AuthService.notifyAuthExpired();
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
           if (isMounted && data.incidents && data.incidents.length > 0) {
@@ -619,11 +627,18 @@ export const ControlTower: React.FC = () => {
 
     try {
       try {
-        await fetch(ENDPOINTS.SOS_DISPATCH(activeIncident.id), {
+        const res = await fetch(ENDPOINTS.SOS_DISPATCH(activeIncident.id), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...AuthService.getAuthHeaders(),
+          },
           body: JSON.stringify({ reliefBusId }),
         });
+        if (res.status === 401 || res.status === 403) {
+          AuthService.notifyAuthExpired();
+          return;
+        }
       } catch {}
 
       const reliefBus = vehicles.find((v) => v.busId === reliefBusId);
@@ -646,12 +661,24 @@ export const ControlTower: React.FC = () => {
   const handleResolveIncident = async () => {
     if (!activeIncident) return;
     try {
-      await fetch(ENDPOINTS.SOS_RESOLVE(activeIncident.id), {
+      const res = await fetch(ENDPOINTS.SOS_RESOLVE(activeIncident.id), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...AuthService.getAuthHeaders(),
+        },
       });
+      if (res.status === 401 || res.status === 403) {
+        AuthService.notifyAuthExpired();
+        return;
+      }
     } catch {}
     setActiveIncident(null);
+  };
+
+  const handleLogout = () => {
+    AuthService.clearSession();
+    navigate('/admin/login', { replace: true });
   };
 
   return (
@@ -695,6 +722,13 @@ export const ControlTower: React.FC = () => {
               title="Switch to Student Mobile PWA"
             >
               <ExternalLink className="w-3 h-3" />
+            </button>
+            <button
+              onClick={handleLogout}
+              className="text-[11px] font-semibold text-rose-400 hover:text-white px-2 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-600 border border-rose-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+              title="Sign Out of Control Tower"
+            >
+              <LogOut className="w-3 h-3" />
             </button>
           </div>
         </div>
