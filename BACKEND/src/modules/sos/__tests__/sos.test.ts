@@ -187,4 +187,21 @@ describe('Sprint 10: In-Memory SOS Breakdown Engine & Radius Sweep Algorithm', (
     const body = JSON.parse(res.payload);
     assert.ok(Array.isArray(body.incidents));
   });
+
+  test('GET /api/v1/sos/active rejects unauthenticated (401) and STUDENT (403) requests', async () => {
+    const unauthRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/sos/active',
+    });
+    assert.equal(unauthRes.statusCode, 401);
+
+    const studentRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/sos/active',
+      headers: {
+        authorization: `Bearer ${studentToken}`,
+      },
+    });
+    assert.equal(studentRes.statusCode, 403);
+  });
 });
