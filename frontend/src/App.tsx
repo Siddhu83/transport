@@ -8,9 +8,11 @@ import { RideStatusSheet } from './components/mobile/RideStatusSheet';
 import { MobileNavBar, NavTab } from './components/mobile/MobileNavBar';
 import { SettingsView } from './components/mobile/SettingsView';
 import { PageLoader } from './components/common/PageLoader';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { Bus, AlertCircle, X } from 'lucide-react';
 
+const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
 const ControlTower = lazy(() => import('./pages/admin/ControlTower'));
 const RouteStudio = lazy(() => import('./pages/admin/RouteStudio'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
@@ -321,10 +323,39 @@ export const App: React.FC = () => {
         <Route path="/" element={studentShell} />
         <Route path="/mybus" element={studentShell} />
         <Route path="/settings" element={studentShell} />
-        <Route path="/admin" element={<ControlTower />} />
-        <Route path="/control-tower" element={<ControlTower />} />
-        <Route path="/admin/route-studio" element={<RouteStudio />} />
-        <Route path="/admin/routes" element={<RouteStudio />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <ControlTower />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/control-tower"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <ControlTower />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/route-studio"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <RouteStudio />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/routes"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <RouteStudio />
+            </ProtectedRoute>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>
