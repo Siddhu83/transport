@@ -14,8 +14,9 @@ This document details the master engineering roadmap for developing, testing, an
 - **Phase 7 (Sprint 18):** Spatial Safety & Off-Route Detour Detection Engine
 - **Phase 8 (Sprints 19–21):** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
 - **Phase 9 (Sprint 22):** Frontend UX Polish, 404 Resilience, Skeletons & SEO/PWA Discoverability
-- **Phase 10 (Sprints 23–24):** Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
-- **Phase 11 (Sprints 25–26):** Infrastructure Hardening, Stress Testing & Production Rollout
+- **Phase 10 (Sprints 23–24):** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
+- **Phase 11 (Sprints 25–26):** Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
+- **Phase 12 (Sprints 27–28):** Infrastructure Hardening, Stress Testing & Production Rollout
 
 ---
 
@@ -32,8 +33,9 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | Weeks 35–36 | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | Weeks 37–39 | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
 | **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | Week 40 | 404 Page, Skeleton Loaders, SEO & PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
-| **Phase 10: Native Android Doze-Proof APK** | Sprints 23–24 | Weeks 41–43 | Kotlin `ForegroundService`, Bridge & APK Build | Screen-Lock Survival GPS & Native Batch-Drain Outside WebView |
-| **Phase 11: Hardening & Production** | Sprints 25–26 | Weeks 44–47 | Circuit Breakers, Health Probes & Load Test | Production Launch for 100 Buses & 2,000+ Students |
+| **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | Weeks 41–42 | Schema Dual Crew, `/api/v1/buses` & Admin Fleet UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
+| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | Weeks 43–45 | Kotlin `ForegroundService`, Bridge & APK Build | Screen-Lock Survival GPS & Native Batch-Drain Outside WebView |
+| **Phase 12: Hardening & Production** | Sprints 27–28 | Weeks 46–49 | Circuit Breakers, Health Probes & Load Test | Production Launch for 100 Buses & 2,000+ Students |
 
 ---
 
@@ -381,9 +383,56 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.10 Phase 10: Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
+### 3.10 Phase 10: Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
 
-#### Sprint 23: Android Gradle Scaffolding, Kotlin Foreground `TrackingService` & Battery Exemption Plugin
+#### Sprint 23: Schema Evolution (Dual Crew + Phone), Transactional Bus CRUD API & Credential Provisioning
+- **Objective:** Eliminate the single-user-per-bus schema limitation and implement `SUPER_ADMIN`-protected `/api/v1/buses` REST endpoints to create, read, update, and delete buses alongside simultaneous Driver and Bus In-Charge account provisioning and route binding.
+- **Key Tasks:**
+  1. **Prisma Schema Migration (`BACKEND/prisma/schema.prisma`):**
+     - Add optional `phoneNumber` (`String?`) to the `User` model so real Driver and Bus In-Charge contact numbers persist in PostgreSQL instead of falling back to hardcoded strings.
+     - Decouple crew relations on `Bus` and `User` (adding explicit `driverId` and `inchargeId` / separate `BusIncharge` relation and removing single-user `@unique` collision on `User.assignedBusId`) so a single bus can hold both an assigned `DRIVER` and an assigned `BUS_INCHARGE` simultaneously.
+  2. **Transactional Fleet CRUD Service (`BACKEND/src/modules/buses/buses.service.ts` & `buses.schemas.ts`):**
+     - `GET /api/v1/buses`: List all buses with search/status filters, returning `id`, `busNumber`, `licensePlate`, `capacity`, `status`, mapped `currentRoute` (`id`, `routeNumber`, `name`), assigned `driver`, and assigned `incharge`.
+     - `GET /api/v1/buses/:id`: Fetch complete single-bus manifest including route and crew details.
+     - `POST /api/v1/buses`: Execute an atomic `prisma.$transaction` creating the `Bus`, binding `currentRouteId` (generated from Route Studio), and optionally provisioning/linking `DRIVER` and `BUS_INCHARGE` accounts with `scrypt`-hashed credentials (`hashPassword`), `phoneNumber`, `assignedBusId`, and `assignedRouteId`.
+     - `PATCH /api/v1/buses/:id`: Update bus details (`busNumber`, `licensePlate`, `capacity`, `status`), remap `currentRouteId`, reassign or update Driver / Bus In-Charge profiles, or reset basic crew passwords when supplied.
+     - `DELETE /api/v1/buses/:id`: Safely decommission/delete a bus (detaching assigned users, preventing orphan active SOS incidents, and purging Redis hot-path keys `bus:<busId>:state`, `bus:<busId>:progress`, and `ZREM buses:live <busId>`).
+  3. **RBAC Guards & Login/Telemetry Claim Sync (`buses.routes.ts`, `auth.routes.ts`, `telemetry.routes.ts`):**
+     - Enforce `[authenticate, requireRoles(Role.SUPER_ADMIN)]` on all `/api/v1/buses` write operations (`POST`, `PATCH`, `DELETE`), and `[authenticate, requireRoles(Role.SUPER_ADMIN, Role.BUS_INCHARGE)]` on fleet listing endpoints.
+     - Enrich `POST /api/v1/auth/login` and `GET /api/v1/auth/me` user payloads with assigned `bus` metadata (`busNumber`, `licensePlate`, `capacity`, `currentRouteId`, `routeNumber`, `routeName`, `phoneNumber`) so newly created drivers resolve real fleet data immediately on login.
+- **Deliverables & Definition of Done (DoD):**
+  - Database migration executes cleanly over existing seeded records (`100` buses, `51` routes) with zero data loss.
+  - Automated integration tests covering: atomic bus + driver + in-charge creation, full `GET/PATCH/DELETE` bus CRUD lifecycle, `409 Conflict` duplicate plate/email checks, `403 Forbidden` guards for `DRIVER`/`STUDENT` tokens, and Redis state cleanup on bus deletion/route change.
+- **Contract Mappings:** [01_requirements_and_roles.md §2](https://github.com/Siddhu83/transport/docs/01_requirements_and_roles.md#2-role-based-access-control-rbac-matrix), [01_requirements_and_roles.md §3.3](https://github.com/Siddhu83/transport/docs/01_requirements_and_roles.md#33-super-admin-persona), [02_system_architecture.md §2](https://github.com/Siddhu83/transport/docs/02_system_architecture.md#2-telemetry-processing-pipeline-the-hot-path).
+
+#### Sprint 24: Super Admin Fleet Manager UI, Crew Credential Configurator & Live Route Studio Sync
+- **Objective:** Build the Super Admin Fleet Management portal (`Control Tower -> Fleet Manager`) for end-to-end Bus CRUD, interactive corridor assignment, and Driver / Bus In-Charge credential configuration, and replace static mock vehicle lists across the frontend.
+- **Key Tasks:**
+  1. **Fleet Management Page (`frontend/src/pages/admin/FleetManager.tsx` & `/admin/buses`):**
+     - Protect `/admin/buses` inside `<ProtectedRoute allowedRoles={['SUPER_ADMIN']}>` and link it directly from `ControlTower.tsx` and `RouteStudio.tsx` sidebars.
+     - Render searchable, status-filterable vehicle table (`ACTIVE`, `MAINTENANCE`, `INACTIVE`, `EMERGENCY`) showing bus number, plate, capacity, mapped route corridor, Driver name/email/phone, and In-Charge name/email/phone.
+  2. **Unified "Add / Edit Bus & Crew" Drawer (`BusOnboardingModal.tsx`):**
+     - **Vehicle Metadata:** `busNumber`, `licensePlate`, `capacity`, operational `status`.
+     - **Route Association Picker:** Dynamic dropdown loaded from `GET /api/v1/routes` (including interactive map corridors like `Srikakulam-1`), with a direct shortcut to open `/admin/route-studio`.
+     - **Driver Details & Basic Credentials:** Name, email, phone number, and initial/reset password input (with strong password generator + copy-credentials helper).
+     - **Bus In-Charge Details & Basic Credentials:** Name, email, phone number, and initial/reset password input (or selector for existing `BUS_INCHARGE` accounts).
+  3. **Safe Edit & Decommission Flows:**
+     - Inline edit trigger opening the pre-populated drawer for `PATCH /api/v1/buses/:id`.
+     - Confirmation modal for `DELETE /api/v1/buses/:id` showing assigned crew/active route impact prior to removal.
+  4. **Dynamic Bus Sync in `RouteStudio.tsx` & `DRIVER_APP`:**
+     - Replace the hardcoded `availableBuses` (`bus-101`..`bus-104`) array in `frontend/src/pages/admin/RouteStudio.tsx` with live vehicles fetched from `GET /api/v1/buses` (passing `AuthService.getAuthHeaders()`) so corridors bind to real database `Bus` UUIDs.
+     - Update `DRIVER_APP/src/services/auth.ts` to hydrate `busNumber`, `licensePlate`, `routeName`, `routeNumber`, and `capacity` from the live login payload instead of static fallbacks.
+- **Deliverables & Definition of Done (DoD):**
+  - Super Admin can onboard a new bus, bind a Route Studio corridor, and configure Driver + Bus In-Charge credentials in a single flow in $< 45\text{ seconds}$.
+  - Newly provisioned Driver credentials can immediately log into `DRIVER_APP`, display the exact assigned bus/route, and transmit live coordinates to `ControlTower.tsx`.
+  - Zero hardcoded placeholder bus IDs remaining in `RouteStudio.tsx` or `DRIVER_APP`.
+- **Contract Mappings:** [05_frontend_guidelines.md §5.3](https://github.com/Siddhu83/transport/docs/05_frontend_guidelines.md#53-control-tower-super-admin-fids-dashboard), [05_frontend_guidelines.md §5.2](https://github.com/Siddhu83/transport/docs/05_frontend_guidelines.md#52-driver-tracking-console-distraction-free-kiosk), [01_requirements_and_roles.md §3.3](https://github.com/Siddhu83/transport/docs/01_requirements_and_roles.md#33-super-admin-persona).
+
+---
+
+### 3.11 Phase 11: Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
+
+#### Sprint 25: Android Gradle Scaffolding, Kotlin Foreground `TrackingService` & Battery Exemption Plugin
 - **Objective:** Replace browser-bound JS timers in Android APK mode with a native Kotlin `ForegroundService` (`FusedLocationProviderClient` + `OkHttp` + `PARTIAL_WAKE_LOCK`) so location telemetry survives screen lock, app minimization, and Android Doze Mode.
 - **Key Tasks:**
   1. **Capacitor Android Gradle Workspace Scaffolding:**
@@ -404,7 +453,7 @@ This document details the master engineering roadmap for developing, testing, an
   - Persistent status-bar notification stays pinned whenever shift is active; GPS pings continue firing every 5 seconds inside native Kotlin even when screen is locked or WebView is backgrounded.
 - **Contract Mappings:** [06_resilience_and_failure_modes.md §2](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#2-android-doze-mode--background-survival), [03_telemetry_and_realtime_protocol.md §2](https://github.com/Siddhu83/transport/docs/03_telemetry_and_realtime_protocol.md#2-ingestion-interface-contract-driver--backend).
 
-#### Sprint 24: TypeScript Dual-Mode Bridge, APK Distribution Pipeline & Real-Device Doze Validation
+#### Sprint 26: TypeScript Dual-Mode Bridge, APK Distribution Pipeline & Real-Device Doze Validation
 - **Objective:** Connect `DRIVER_APP` React services cleanly to the native Android plugin via `Capacitor.isNativePlatform()` while preserving full Browser/PWA execution for relief drivers, package the installable APK, and verify lock-screen survival on physical Android hardware.
 - **Key Tasks:**
   1. **Typed Native Capacitor Interface (`DRIVER_APP/src/services/nativeBridge.ts`):**
@@ -425,9 +474,9 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.11 Phase 11: System Hardening, Stress Testing & Production Rollout
+### 3.12 Phase 12: System Hardening, Stress Testing & Production Rollout
 
-#### Sprint 25: System Hardening, Circuit Breakers & Health Probes
+#### Sprint 27: System Hardening, Circuit Breakers & Health Probes
 - **Objective:** Enforce infrastructure resilience, database statement timeouts, circuit breaker fallbacks, and health checks.
 - **Key Tasks:**
   1. Implement Fastify circuit breakers tripping at \(> 50\%\) failure rate within 10s window (returning HTTP 503).
@@ -439,7 +488,7 @@ This document details the master engineering roadmap for developing, testing, an
   - Health probes integrated for Docker container orchestrator monitoring.
 - **Contract Mappings:** [06_resilience_and_failure_modes.md §4](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#4-database--cache-circuit-breakers), [06_resilience_and_failure_modes.md §5](https://github.com/Siddhu83/transport/docs/06_resilience_and_failure_modes.md#5-health-probes--disaster-triage-matrix).
 
-#### Sprint 26: End-to-End Stress Testing, Security Audit & Production Launch
+#### Sprint 28: End-to-End Stress Testing, Security Audit & Production Launch
 - **Objective:** Conduct high-throughput load testing, security penetration testing, 5-bus pilot field test, and deploy to production environment.
 - **Key Tasks:**
   1. Conduct K6 load test simulating 100 concurrent drivers emitting telemetry at 2-second intervals while 2,000 student SSE streams run concurrently.
@@ -488,11 +537,15 @@ This document details the master engineering roadmap for developing, testing, an
                                                                                                     │
   ┌─────────────────────────────────────────────────────────────────────────────────────────────────┘
   ▼
-[Sprint 22: UX Polish, 404 & SEO/PWA] ──▶ [Sprint 23: Kotlin Foreground Service] ──▶ [Sprint 24: Dual-Mode Bridge & APK]
-                                                                                                     │
-  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┘
+[Sprint 22: UX Polish, 404 & SEO/PWA] ──▶ [Sprint 23: Bus CRUD & Dual Crew API] ──▶ [Sprint 24: Fleet Manager & Route Sync]
+                                                                                                      │
+  ┌───────────────────────────────────────────────────────────────────────────────────────────────────┘
   ▼
-[Sprint 25: Circuit Breakers & Health Probes] ──▶ [Sprint 26: Stress Testing & Production Launch]
+[Sprint 25: Kotlin Foreground Service] ──▶ [Sprint 26: Dual-Mode Bridge & APK]
+                                                      │
+  ┌───────────────────────────────────────────────────┘
+  ▼
+[Sprint 27: Circuit Breakers & Health Probes] ──▶ [Sprint 28: Stress Testing & Production Launch]
 ```
 
 ### Technical Component Mapping Matrix
@@ -521,10 +574,12 @@ This document details the master engineering roadmap for developing, testing, an
 | **Sprint 20** | Sprint 19 | `frontend/src/pages/admin/RouteStudio.tsx`, `ControlTower.tsx` | Frontend §5.3, Req §3.3 | Medium |
 | **Sprint 21** | Sprint 19 | `DRIVER_APP/src/components/RouteConfigModal.tsx`, `App.tsx` | Frontend §5.2, Req §3.2 | Medium |
 | **Sprint 22** | Sprint 5, 13 | `NotFoundPage.tsx`, `PageLoader.tsx`, `index.html`, `manifest.json` | Frontend §2, Req §4.2 | Low |
-| **Sprint 23** | Sprint 7, 8 | `DRIVER_APP/android/.../TrackingService.kt`, `DriverTelemetryPlugin.kt` | Resilience §2, Protocol §2 | High |
-| **Sprint 24** | Sprint 23 | `nativeBridge.ts`, `trackingDaemon.ts`, `batteryOptimization.ts`, APK | Frontend §5.2, Resilience §3 | High |
-| **Sprint 25** | Sprint 3, 11 | `src/infrastructure/circuitBreaker.ts`, `src/modules/health/*` | Resilience §4, Resilience §5 | High |
-| **Sprint 26** | All (1–25) | `tests/load/k6-telemetry.js`, Deployment configs | Req §4, Arch §5 | Critical |
+| **Sprint 23** | Sprint 2, 19 | `prisma/schema.prisma`, `src/modules/buses/*`, `src/modules/auth/*` | Req §2, Req §3.3, Arch §2 | Medium |
+| **Sprint 24** | Sprint 20, 23 | `FleetManager.tsx`, `BusOnboardingModal.tsx`, `RouteStudio.tsx`, `DRIVER_APP/src/services/auth.ts` | Frontend §5.3, Frontend §5.2 | Medium |
+| **Sprint 25** | Sprint 7, 8 | `DRIVER_APP/android/.../TrackingService.kt`, `DriverTelemetryPlugin.kt` | Resilience §2, Protocol §2 | High |
+| **Sprint 26** | Sprint 25 | `nativeBridge.ts`, `trackingDaemon.ts`, `batteryOptimization.ts`, APK | Frontend §5.2, Resilience §3 | High |
+| **Sprint 27** | Sprint 3, 11 | `src/infrastructure/circuitBreaker.ts`, `src/modules/health/*` | Resilience §4, Resilience §5 | High |
+| **Sprint 28** | All (1–27) | `tests/load/k6-telemetry.js`, Deployment configs | Req §4, Arch §5 | Critical |
 
 ---
 
