@@ -64,10 +64,10 @@ export class SSEHub {
       lazyConnect: true,
       enableOfflineQueue: false,
       retryStrategy(times) {
-        if (isTest || times > 2) {
-          return null; // Stop reconnecting immediately in tests when Redis is not running
+        if (isTest) {
+          return null; // Stop reconnecting immediately in offline tests when Redis is not running
         }
-        return Math.min(times * 50, 1000);
+        return Math.min(times * 100, 3000);
       },
     });
 
@@ -78,11 +78,9 @@ export class SSEHub {
       }
     });
 
-    if (!isTest) {
-      this.initPubSub();
-      this.startMicroBatchFlusher();
-      this.startHeartbeatEmitter();
-    }
+    this.initPubSub(isTest);
+    this.startMicroBatchFlusher();
+    this.startHeartbeatEmitter();
   }
 
   public static getInstance(): SSEHub {
@@ -92,13 +90,20 @@ export class SSEHub {
     return SSEHub.instance;
   }
 
-  private initPubSub() {
+  private subscribeToBroadcastChannel() {
     this.subscriberRedis.subscribe('telemetry:broadcast', (err) => {
       if (err) {
         console.error('❌ Failed to subscribe to telemetry:broadcast Redis channel:', err);
       } else {
         console.info('📡 Subscribed to Redis telemetry:broadcast Pub/Sub channel');
       }
+    });
+  }
+
+  private initPubSub(isTest: boolean) {
+    // Subscribe only once the Redis socket is writable (and automatically re-subscribe after reconnects)
+    this.subscriberRedis.on('ready', () => {
+      this.subscribeToBroadcastChannel();
     });
 
     this.subscriberRedis.on('message', (channel, message) => {
@@ -113,6 +118,12 @@ export class SSEHub {
         } catch (err) {
           console.error('Failed to parse telemetry Pub/Sub frame:', err);
         }
+      }
+    });
+
+    this.subscriberRedis.connect().catch((err) => {
+      if (!isTest) {
+        console.warn('⚠️ SSEHub initial Redis subscriber connect failed:', err instanceof Error ? err.message : err);
       }
     });
   }
@@ -252,6 +263,11 @@ export class SSEHub {
     try {
       this.subscriberRedis.disconnect();
     } catch {}
+    for (const client of this.clients.values()) {
+      try {
+        client.res.end();
+      } catch {}
+    }
     this.clients.clear();
   }
 }
