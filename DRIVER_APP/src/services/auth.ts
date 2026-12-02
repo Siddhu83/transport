@@ -110,10 +110,13 @@ export class AuthService {
         role: data.user.role,
         assignedBusId: data.user.assignedBusId,
         assignedRouteId: data.user.assignedRouteId,
-        busNumber: data.user.assignedBusId ? `BUS-${data.user.assignedBusId.slice(0, 4).toUpperCase()}` : 'BUS-101',
-        licensePlate: 'KA-01-EQ-1001',
-        routeName: 'Campus Route Corridor',
-        capacity: 55,
+        busNumber:
+          data.user.busNumber ||
+          (data.user.assignedBusId ? `BUS-${data.user.assignedBusId.slice(0, 4).toUpperCase()}` : 'UNASSIGNED'),
+        licensePlate: data.user.licensePlate || data.user.busNumber || undefined,
+        routeNumber: data.user.routeNumber || undefined,
+        routeName: data.user.routeName || 'Campus Route Corridor',
+        capacity: data.user.capacity || 55,
       },
     };
 
@@ -169,10 +172,13 @@ export class AuthService {
         role: 'DELEGATED_DRIVER',
         assignedBusId: data.session.busId,
         assignedRouteId: data.session.routeId,
-        busNumber: data.session.busId ? `BUS-${data.session.busId.slice(0, 4).toUpperCase()}` : 'BUS-101',
-        licensePlate: 'AP-39-TZ-4001',
-        routeName: 'Campus Route Corridor',
-        capacity: 55,
+        busNumber:
+          data.session.busNumber ||
+          (data.session.busId ? `BUS-${data.session.busId.slice(0, 4).toUpperCase()}` : 'UNASSIGNED'),
+        licensePlate: data.session.licensePlate || data.session.busNumber || undefined,
+        routeNumber: data.session.routeNumber || undefined,
+        routeName: data.session.routeName || 'Campus Route Corridor',
+        capacity: data.session.capacity || 55,
         isDelegated: true,
         parentDriverId: data.session.parentDriverId,
         parentDriverName: data.session.parentDriverName,
