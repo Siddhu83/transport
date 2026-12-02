@@ -27,6 +27,11 @@ export interface TokenPayload {
   name?: string;
   assignedBusId?: string | null;
   assignedRouteId?: string | null;
+  busNumber?: string | null;
+  licensePlate?: string | null;
+  capacity?: number | null;
+  routeNumber?: string | null;
+  routeName?: string | null;
   // Ephemeral Shift Delegation Claims (Sprint 16 & Feedback Fixes)
   isDelegated?: boolean;
   delegationId?: string;
