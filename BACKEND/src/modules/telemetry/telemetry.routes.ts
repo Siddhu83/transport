@@ -40,10 +40,10 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
       res,
     });
 
-    // Cleanup client connection on socket close
-    request.raw.on('close', () => {
-      sseHub.removeClient(clientId);
-    });
+    // Cleanup client connection on socket close (listen on both raw req and res for Node/proxy compatibility)
+    const cleanupClient = () => sseHub.removeClient(clientId);
+    request.raw.on('close', cleanupClient);
+    res.on('close', cleanupClient);
 
     // Hi-jack Fastify default reply handling to maintain open HTTP/2 stream
     return reply.hijack();
