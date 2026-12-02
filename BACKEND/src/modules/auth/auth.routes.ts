@@ -30,6 +30,18 @@ export async function authRoutes(fastify: FastifyInstance) {
     // Fetch user with assigned relationships
     const user = await prisma.user.findUnique({
       where: { email },
+      include: {
+        assignedBus: {
+          include: {
+            currentRoute: {
+              select: { id: true, routeNumber: true, name: true },
+            },
+          },
+        },
+        assignedRoute: {
+          select: { id: true, routeNumber: true, name: true },
+        },
+      },
     });
 
     if (!user) {
@@ -49,6 +61,14 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
+    const effectiveRouteId = user.assignedRouteId || user.assignedBus?.currentRouteId || null;
+    const effectiveRoute = user.assignedRoute || user.assignedBus?.currentRoute || null;
+    const busNumber = user.assignedBus?.busNumber ?? null;
+    const licensePlate = user.assignedBus?.licensePlate ?? null;
+    const capacity = user.assignedBus?.capacity ?? null;
+    const routeNumber = effectiveRoute?.routeNumber ?? null;
+    const routeName = effectiveRoute?.name ?? null;
+
     // Sign JWT token
     const token = fastify.jwt.sign({
       userId: user.id,
@@ -56,7 +76,12 @@ export async function authRoutes(fastify: FastifyInstance) {
       name: user.name,
       role: user.role,
       assignedBusId: user.assignedBusId,
-      assignedRouteId: user.assignedRouteId,
+      assignedRouteId: effectiveRouteId,
+      busNumber,
+      licensePlate,
+      capacity,
+      routeNumber,
+      routeName,
     });
 
     return reply.code(200).send({
@@ -69,7 +94,12 @@ export async function authRoutes(fastify: FastifyInstance) {
         name: user.name,
         role: user.role,
         assignedBusId: user.assignedBusId,
-        assignedRouteId: user.assignedRouteId,
+        assignedRouteId: effectiveRouteId,
+        busNumber,
+        licensePlate,
+        capacity,
+        routeNumber,
+        routeName,
       },
     });
   });
