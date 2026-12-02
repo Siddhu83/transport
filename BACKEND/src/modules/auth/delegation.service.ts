@@ -28,18 +28,43 @@ export async function createDelegationTicket(
   let busId = user.assignedBusId;
   let routeId = user.assignedRouteId;
   let driverName = user.name || user.email;
+  let busNumber = user.busNumber || '';
+  let licensePlate = user.licensePlate || '';
+  let capacity = user.capacity ?? 55;
+  let routeNumber = user.routeNumber || '';
+  let routeName = user.routeName || '';
 
   // Fallback to database lookup if assigned bus/route are not in token claims
-  if (!busId || !routeId) {
+  if (!busId || !routeId || !licensePlate) {
     try {
       const dbUser = await prisma.user.findUnique({
         where: { id: user.userId },
-        select: { assignedBusId: true, assignedRouteId: true, name: true },
+        select: {
+          assignedBusId: true,
+          assignedRouteId: true,
+          name: true,
+          assignedBus: {
+            select: {
+              busNumber: true,
+              licensePlate: true,
+              capacity: true,
+              currentRouteId: true,
+              currentRoute: { select: { routeNumber: true, name: true } },
+            },
+          },
+          assignedRoute: { select: { routeNumber: true, name: true } },
+        },
       });
       if (dbUser) {
         busId = dbUser.assignedBusId || busId;
-        routeId = dbUser.assignedRouteId || routeId;
+        routeId = dbUser.assignedRouteId || dbUser.assignedBus?.currentRouteId || routeId;
         driverName = dbUser.name || driverName;
+        busNumber = dbUser.assignedBus?.busNumber || busNumber;
+        licensePlate = dbUser.assignedBus?.licensePlate || licensePlate;
+        capacity = dbUser.assignedBus?.capacity ?? capacity;
+        const routeMeta = dbUser.assignedRoute || dbUser.assignedBus?.currentRoute;
+        routeNumber = routeMeta?.routeNumber || routeNumber;
+        routeName = routeMeta?.name || routeName;
       }
     } catch (err) {
       console.warn(`[DelegationService] Database lookup failed for user ${user.userId}:`, err);
@@ -61,6 +86,11 @@ export async function createDelegationTicket(
     parentDriverName: driverName,
     busId,
     routeId: routeId || '',
+    busNumber,
+    licensePlate,
+    capacity: String(capacity),
+    routeNumber,
+    routeName,
     delegateName: input.delegateName || 'Relief Driver',
     delegatePhone: input.delegatePhone || '',
     durationHours: durationHours.toString(),
@@ -109,6 +139,11 @@ export async function claimDelegationTicket(
     role: 'DELEGATED_DRIVER';
     busId: string;
     routeId: string;
+    busNumber?: string | null;
+    licensePlate?: string | null;
+    capacity?: number | null;
+    routeNumber?: string | null;
+    routeName?: string | null;
     parentDriverId: string;
     parentDriverName: string;
     delegateName: string;
@@ -164,6 +199,11 @@ export async function claimDelegationTicket(
   const parentDriverId = rawTicket.parentDriverId;
   const busId = rawTicket.busId;
   const routeId = rawTicket.routeId || '';
+  const busNumber = rawTicket.busNumber || null;
+  const licensePlate = rawTicket.licensePlate || null;
+  const capacity = rawTicket.capacity ? Number(rawTicket.capacity) : null;
+  const routeNumber = rawTicket.routeNumber || null;
+  const routeName = rawTicket.routeName || null;
 
   // Mint scoped 4-hour JWT
   const token = fastify.jwt.sign(
@@ -174,6 +214,11 @@ export async function claimDelegationTicket(
       role: 'DELEGATED_DRIVER',
       assignedBusId: busId,
       assignedRouteId: routeId || null,
+      busNumber,
+      licensePlate,
+      capacity,
+      routeNumber,
+      routeName,
       isDelegated: true,
       delegationId: rawTicket.ticketId,
       parentDriverId,
@@ -233,6 +278,11 @@ export async function claimDelegationTicket(
       role: 'DELEGATED_DRIVER',
       busId,
       routeId,
+      busNumber,
+      licensePlate,
+      capacity,
+      routeNumber,
+      routeName,
       parentDriverId,
       parentDriverName,
       delegateName,
