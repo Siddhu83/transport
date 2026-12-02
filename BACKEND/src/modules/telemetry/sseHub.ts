@@ -12,7 +12,11 @@ export interface GeoJSONFeature {
   };
   properties: {
     busId: string;
+    plateNumber?: string;
+    busNumber?: string;
     routeId: string;
+    routeName?: string;
+    capacity?: number;
     speed: number;
     heading: number;
     passengerCount?: number;
@@ -164,7 +168,11 @@ export class SSEHub {
           },
           properties: {
             busId,
+            plateNumber: (ping as any).plateNumber || (ping as any).busNumber,
+            busNumber: (ping as any).busNumber,
             routeId,
+            routeName: (ping as any).routeName || progressObj?.window?.currentStop?.name,
+            capacity: (ping as any).capacity,
             speed: ping.speed,
             heading: ping.heading,
             passengerCount: ping.passengerCount ?? 0,
