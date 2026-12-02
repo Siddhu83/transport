@@ -775,8 +775,8 @@ export const App: React.FC = () => {
   const maxCapacity = user.capacity || 55;
   const activeCorridor = {
     id: user.assignedRouteId || CAMPUS_CORRIDORS[0]!.id,
-    routeNumber: user.routeNumber || 'R-101',
-    name: user.routeName || 'Sector 1 Express Corridor',
+    routeNumber: routeManifest?.routeNumber || user.routeNumber || 'UNASSIGNED',
+    name: routeManifest?.name || user.routeName || 'No Active Corridor',
   };
 
   // Radial progress math for SOS press-and-hold (circle radius 44, circumference ~276.46)
@@ -1011,8 +1011,13 @@ export const App: React.FC = () => {
               </span>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-sm font-black text-white   bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                  {user.busNumber || 'BUS-101'}
+                  {user.licensePlate || user.busNumber || 'UNASSIGNED'}
                 </span>
+                {user.licensePlate && user.busNumber && (
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {user.busNumber}
+                  </span>
+                )}
               </div>
             </div>
 
