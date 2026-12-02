@@ -6,6 +6,10 @@ export interface TelemetryDriverInfo {
   driverName?: string;
   driverPhone?: string;
   isDelegated?: boolean;
+  plateNumber?: string;
+  busNumber?: string;
+  routeName?: string;
+  capacity?: number;
 }
 
 /**
@@ -164,6 +168,10 @@ export async function processTelemetryPing(
         isDelegated: driverInfo?.isDelegated ? '1' : '0',
         isOffRoute: isOffRoute ? '1' : '0',
         deviationMeters: deviationMeters.toString(),
+        ...(driverInfo?.plateNumber ? { plateNumber: driverInfo.plateNumber } : {}),
+        ...(driverInfo?.busNumber ? { busNumber: driverInfo.busNumber } : {}),
+        ...(driverInfo?.routeName ? { routeName: driverInfo.routeName } : {}),
+        ...(driverInfo?.capacity ? { capacity: driverInfo.capacity.toString() } : {}),
       });
 
       // 3. Set short-lived TTL to auto-expire orphaned / disconnected vehicles after 30s
@@ -183,6 +191,10 @@ export async function processTelemetryPing(
         isDelegated: driverInfo?.isDelegated ?? false,
         isOffRoute,
         deviationMeters,
+        plateNumber: driverInfo?.plateNumber,
+        busNumber: driverInfo?.busNumber,
+        routeName: driverInfo?.routeName,
+        capacity: driverInfo?.capacity,
       }));
 
       await pipeline.exec();
