@@ -11,15 +11,53 @@ const isTest =
 export const redis = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: 1, // Fail fast on errors
   enableReadyCheck: false,
-  lazyConnect: true, // Don't block process boot
+  lazyConnect: isTest, // Connect immediately in runtime; stay lazy in tests so offline suites never hang
   enableOfflineQueue: false, // ZERO hanging commands when Redis is down: fail immediately to trigger in-memory fallbacks
   retryStrategy(times) {
-    if (isTest || times > 2) {
-      return null; // Stop reconnecting if Redis is not running
+    if (isTest) {
+      return null; // Stop reconnecting immediately in offline unit tests
     }
-    return Math.min(times * 50, 1000);
+    return Math.min(times * 100, 3000); // Auto-recover in runtime if Redis restarts transiently
   },
 });
+
+/**
+ * Awaits an in-progress Redis handshake (or starts one from 'wait') without hanging offline tests.
+ */
+export async function ensureRedisConnected(timeoutMs = 2000): Promise<void> {
+  if (redis.status === 'ready' || redis.status === 'connect') return;
+
+  if (redis.status === 'wait') {
+    await redis.connect();
+    return;
+  }
+
+  if (redis.status === 'connecting') {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('Redis connection timed out'));
+      }, timeoutMs);
+
+      const onReady = () => {
+        cleanup();
+        resolve();
+      };
+      const onEnd = () => {
+        cleanup();
+        reject(new Error('Redis connection closed'));
+      };
+      const cleanup = () => {
+        clearTimeout(timer);
+        redis.off('ready', onReady);
+        redis.off('end', onEnd);
+      };
+
+      redis.once('ready', onReady);
+      redis.once('end', onEnd);
+    });
+  }
+}
 
 redis.on('connect', () => {
   console.info('⚡ Connected to Redis');
