@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { redis } from '../../infrastructure/redis.js';
+import { ensureRedisConnected, redis } from '../../infrastructure/redis.js';
 import { prisma } from '../../infrastructure/prisma.js';
 
 export async function healthRoutes(fastify: FastifyInstance) {
@@ -9,7 +9,8 @@ export async function healthRoutes(fastify: FastifyInstance) {
   // Readiness probe verifying dependencies
   fastify.get('/readyz', async (_request, reply) => {
     try {
-      // 1. Check Redis ping
+      // 1. Check Redis connection & ping
+      await ensureRedisConnected();
       const redisPing = await redis.ping();
       if (redisPing !== 'PONG') {
         throw new Error('Redis ping failed');
