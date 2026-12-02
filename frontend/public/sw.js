@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ats-student-pwa-v1';
+const CACHE_NAME = 'ats-student-pwa-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -32,36 +32,58 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// 3. Fetch Event: Network-First for real-time telemetry, Cache-First for static assets
+// 3. Fetch Event: Bypass all API/SSE/non-GET/cross-origin requests; cache static shell only
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-
-  // Strictly bypass Service Worker for SSE streaming & telemetry hot paths
-  if (url.pathname.includes('/telemetry/') || url.pathname.includes('/stream')) {
+  if (event.request.method !== 'GET') {
     return;
   }
 
-  // Handle static assets & page loads
+  const url = new URL(event.request.url);
+
+  // Never intercept cross-origin requests (MapLibre tiles, OSRM, Nominatim, fonts)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Strictly bypass Service Worker for all API routes, SSE streams, and health probes
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/healthz' ||
+    url.pathname === '/readyz' ||
+    url.pathname.includes('/telemetry/') ||
+    url.pathname.includes('/stream')
+  ) {
+    return;
+  }
+
+  // Network-First for HTML navigations so fresh Vite chunk manifests are always picked up
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', responseToCache));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate for same-origin static assets (JS, CSS, SVG, manifest)
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // Return cached asset immediately, but revalidate in background
-        fetch(event.request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
-            }
-          })
-          .catch(() => {});
-        return cachedResponse;
-      }
-
-      return fetch(event.request).catch(() => {
-        // Fallback for navigation requests when offline
-        if (event.request.mode === 'navigate') {
-          return caches.match('/index.html');
+      const networkFetch = fetch(event.request).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          const responseToCache = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
         }
+        return networkResponse;
       });
+
+      return cachedResponse || networkFetch;
     })
   );
 });
