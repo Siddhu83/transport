@@ -118,7 +118,15 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         ? (request.user.delegatePhone || '')
         : (request.user.phone || '+91 98480 00000');
 
-      const result = await processTelemetryPing(ping, { driverName, driverPhone, isDelegated });
+      const result = await processTelemetryPing(ping, {
+        driverName,
+        driverPhone,
+        isDelegated,
+        plateNumber: request.user.licensePlate || request.user.busNumber || undefined,
+        busNumber: request.user.busNumber || undefined,
+        routeName: request.user.routeName || undefined,
+        capacity: request.user.capacity ?? undefined,
+      });
 
       switch (result.status) {
         case IngestionStatus.CLOCK_DRIFT_REJECTED:
@@ -240,7 +248,15 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         ? (request.user.delegatePhone || '')
         : (request.user.phone || '+91 98480 00000');
 
-      const result = await processTelemetryPing(formattedPing, { driverName, driverPhone, isDelegated });
+      const result = await processTelemetryPing(formattedPing, {
+        driverName,
+        driverPhone,
+        isDelegated,
+        plateNumber: request.user.licensePlate || request.user.busNumber || undefined,
+        busNumber: request.user.busNumber || undefined,
+        routeName: request.user.routeName || undefined,
+        capacity: request.user.capacity ?? undefined,
+      });
 
       return reply.code(200).send({
         statusCode: 200,
