@@ -40,4 +40,6 @@ export interface IngestionResult {
   busId: string;
   isOffRoute?: boolean;
   deviationMeters?: number;
+  currentStopOrder?: number;
+  targetStopOrder?: number;
 }
