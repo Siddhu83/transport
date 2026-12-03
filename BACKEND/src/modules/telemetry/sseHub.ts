@@ -133,6 +133,95 @@ export class SSEHub {
   }
 
   /**
+   * Builds live GeoJSON features (and route-indexed lists), pruning stale buses (>35s)
+   */
+  private buildSnapshots(now: number): {
+    allFeatures: GeoJSONFeature[];
+    routeFeatureMap: Map<string, GeoJSONFeature[]>;
+  } {
+    for (const [busId, ping] of this.activeBuses.entries()) {
+      const pingTime = typeof ping.timestamp === 'number' ? ping.timestamp : new Date(ping.timestamp).getTime();
+      if (now - pingTime > 35000) {
+        this.activeBuses.delete(busId);
+      }
+    }
+
+    const allFeatures: GeoJSONFeature[] = [];
+    const routeFeatureMap: Map<string, GeoJSONFeature[]> = new Map();
+
+    for (const [busId, ping] of this.activeBuses.entries()) {
+      const routeId = ping.routeId || '';
+      const timestampMs = typeof ping.timestamp === 'number' ? ping.timestamp : new Date(ping.timestamp).getTime();
+
+      const progressObj = (ping as any).progress as VehicleRouteProgress | undefined;
+      const isOffRoute = Boolean((ping as any).isOffRoute ?? progressObj?.isOffRoute);
+      const deviationMeters = Number((ping as any).deviationMeters ?? progressObj?.deviationMeters ?? 0);
+
+      const feature: GeoJSONFeature = {
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [ping.longitude, ping.latitude],
+        },
+        properties: {
+          busId,
+          plateNumber: (ping as any).plateNumber || (ping as any).busNumber,
+          busNumber: (ping as any).busNumber,
+          routeId,
+          routeName: (ping as any).routeName || progressObj?.window?.currentStop?.name,
+          capacity: (ping as any).capacity,
+          speed: ping.speed,
+          heading: ping.heading,
+          passengerCount: ping.passengerCount ?? 0,
+          status: ping.status || 'ACTIVE',
+          lastSeen: timestampMs,
+          progress: progressObj,
+          driverName: (ping as any).driverName,
+          driverPhone: (ping as any).driverPhone,
+          isDelegated: Boolean((ping as any).isDelegated),
+          isOffRoute,
+          deviationMeters,
+        },
+      };
+
+      allFeatures.push(feature);
+
+      if (routeId) {
+        if (!routeFeatureMap.has(routeId)) {
+          routeFeatureMap.set(routeId, []);
+        }
+        routeFeatureMap.get(routeId)!.push(feature);
+      }
+    }
+
+    return { allFeatures, routeFeatureMap };
+  }
+
+  private writeClientSnapshot(
+    client: SSEClient,
+    now: number,
+    allFeatures: GeoJSONFeature[],
+    routeFeatureMap: Map<string, GeoJSONFeature[]>
+  ) {
+    let featuresToSend = allFeatures;
+    if (client.routeId && routeFeatureMap.has(client.routeId)) {
+      featuresToSend = routeFeatureMap.get(client.routeId)!;
+    } else if (client.routeId) {
+      featuresToSend = [];
+    }
+
+    const payload: GeoJSONFeatureCollection = {
+      type: 'FeatureCollection',
+      features: featuresToSend,
+    };
+
+    const frame = `event: fleet-snapshot\nid: ${now}\ndata: ${JSON.stringify(payload)}\n\n`;
+    try {
+      client.res.write(frame);
+    } catch {}
+  }
+
+  /**
    * Starts 500ms Micro-Batch Debounce Flusher (Flushes GeoJSON snapshots twice per second)
    */
   private startMicroBatchFlusher() {
@@ -140,79 +229,10 @@ export class SSEHub {
       if (this.clients.size === 0) return;
 
       const now = Date.now();
-      
-      // Remove stale buses (> 35s without telemetry)
-      for (const [busId, ping] of this.activeBuses.entries()) {
-        const pingTime = typeof ping.timestamp === 'number' ? ping.timestamp : new Date(ping.timestamp).getTime();
-        if (now - pingTime > 35000) {
-          this.activeBuses.delete(busId);
-        }
-      }
+      const { allFeatures, routeFeatureMap } = this.buildSnapshots(now);
 
-      const allFeatures: GeoJSONFeature[] = [];
-      const routeFeatureMap: Map<string, GeoJSONFeature[]> = new Map();
-
-      for (const [busId, ping] of this.activeBuses.entries()) {
-        const routeId = ping.routeId || '';
-        const timestampMs = typeof ping.timestamp === 'number' ? ping.timestamp : new Date(ping.timestamp).getTime();
-
-        const progressObj = (ping as any).progress as VehicleRouteProgress | undefined;
-        const isOffRoute = Boolean((ping as any).isOffRoute ?? progressObj?.isOffRoute);
-        const deviationMeters = Number((ping as any).deviationMeters ?? progressObj?.deviationMeters ?? 0);
-
-        const feature: GeoJSONFeature = {
-          type: 'Feature',
-          geometry: {
-            type: 'Point',
-            coordinates: [ping.longitude, ping.latitude],
-          },
-          properties: {
-            busId,
-            plateNumber: (ping as any).plateNumber || (ping as any).busNumber,
-            busNumber: (ping as any).busNumber,
-            routeId,
-            routeName: (ping as any).routeName || progressObj?.window?.currentStop?.name,
-            capacity: (ping as any).capacity,
-            speed: ping.speed,
-            heading: ping.heading,
-            passengerCount: ping.passengerCount ?? 0,
-            status: ping.status || 'ACTIVE',
-            lastSeen: timestampMs,
-            progress: progressObj,
-            driverName: (ping as any).driverName,
-            driverPhone: (ping as any).driverPhone,
-            isDelegated: Boolean((ping as any).isDelegated),
-            isOffRoute,
-            deviationMeters,
-          },
-        };
-
-        allFeatures.push(feature);
-
-        if (routeId) {
-          if (!routeFeatureMap.has(routeId)) {
-            routeFeatureMap.set(routeId, []);
-          }
-          routeFeatureMap.get(routeId)!.push(feature);
-        }
-      }
-
-      // Flush to connected SSE clients
       for (const client of this.clients.values()) {
-        let featuresToSend = allFeatures;
-        if (client.routeId && routeFeatureMap.has(client.routeId)) {
-          featuresToSend = routeFeatureMap.get(client.routeId)!;
-        } else if (client.routeId) {
-          featuresToSend = []; // No active buses on this route yet
-        }
-
-        const payload: GeoJSONFeatureCollection = {
-          type: 'FeatureCollection',
-          features: featuresToSend,
-        };
-
-        const frame = `event: fleet-snapshot\nid: ${now}\ndata: ${JSON.stringify(payload)}\n\n`;
-        client.res.write(frame);
+        this.writeClientSnapshot(client, now, allFeatures, routeFeatureMap);
       }
     }, 500);
 
@@ -238,11 +258,16 @@ export class SSEHub {
   }
 
   /**
-   * Registers a new SSE client connection
+   * Registers a new SSE client connection and immediately flushes current active fleet snapshot
    */
   public addClient(client: SSEClient) {
     this.clients.set(client.id, client);
     console.info(`🟢 SSE Client connected (${client.id}). Total listeners: ${this.clients.size}`);
+    if (this.activeBuses.size > 0) {
+      const now = Date.now();
+      const { allFeatures, routeFeatureMap } = this.buildSnapshots(now);
+      this.writeClientSnapshot(client, now, allFeatures, routeFeatureMap);
+    }
   }
 
   /**
