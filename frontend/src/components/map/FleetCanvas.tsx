@@ -98,6 +98,8 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const hasUserMovedRef = useRef<boolean>(false);
+  const hasAutoFocusedFleetRef = useRef<boolean>(false);
 
   const showLocationNotice = (msg: string | null) => {
     setLocationNotice(msg);
@@ -339,6 +341,13 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         detectUserLocation(map, true);
       });
 
+      map.on('dragstart', (e) => {
+        if ((e as any).originalEvent) hasUserMovedRef.current = true;
+      });
+      map.on('zoomstart', (e) => {
+        if ((e as any).originalEvent) hasUserMovedRef.current = true;
+      });
+
       map.on('error', (e) => {
         console.warn('MapLibre WebGL Layer Error:', e);
       });
@@ -502,6 +511,27 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     const source = mapRef.current.getSource('buses-source') as maplibregl.GeoJSONSource;
     if (source && geoJsonData) {
       source.setData(geoJsonData);
+
+      // If no user GPS lock & user hasn't manually panned, bring active fleet into view on first arrival
+      if (
+        !selectedBusId &&
+        !userLocationRef.current &&
+        !hasUserMovedRef.current &&
+        !hasAutoFocusedFleetRef.current &&
+        geoJsonData.features.length > 0
+      ) {
+        hasAutoFocusedFleetRef.current = true;
+        if (geoJsonData.features.length === 1) {
+          const coords = geoJsonData.features[0]!.geometry.coordinates as [number, number];
+          mapRef.current.flyTo({ center: coords, zoom: 14, pitch: 25, speed: 1.2 });
+        } else {
+          const bounds = new maplibregl.LngLatBounds();
+          for (const f of geoJsonData.features) {
+            bounds.extend(f.geometry.coordinates as [number, number]);
+          }
+          mapRef.current.fitBounds(bounds, { padding: 80, maxZoom: 14, duration: 900 });
+        }
+      }
     }
   }, [geoJsonData, isLoaded]);
 
@@ -631,6 +661,14 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
       mapRef.current.flyTo({
         center: userLocation,
         zoom: 14.5,
+        pitch: 25,
+        speed: 1.2,
+      });
+    } else if (geoJsonData && geoJsonData.features.length > 0 && mapRef.current) {
+      const coords = geoJsonData.features[0]!.geometry.coordinates as [number, number];
+      mapRef.current.flyTo({
+        center: coords,
+        zoom: 14,
         pitch: 25,
         speed: 1.2,
       });
