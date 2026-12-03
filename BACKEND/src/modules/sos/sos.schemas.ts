@@ -54,4 +54,19 @@ export interface SosIncidentResponse {
   ackByAdmin: boolean;
   createdAt: string;
   resolvedAt?: string | null;
+  bus?: {
+    busNumber: string;
+    licensePlate: string;
+    plateNumber: string;
+    capacity: number;
+  };
+  route?: {
+    routeNumber: string;
+    name: string;
+  };
+  driver?: {
+    id: string;
+    name: string;
+    email: string;
+  };
 }
