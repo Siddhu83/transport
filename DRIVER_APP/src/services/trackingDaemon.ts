@@ -41,6 +41,28 @@ export interface TrackingDaemonState {
   targetStopOrder: number | null;
   wakeLockActive: boolean;
   isTabBackgrounded: boolean;
+  lastError: string | null;
+}
+
+function normalizeSpeedKmH(rawMs: number | null | undefined): number {
+  if (typeof rawMs !== 'number' || !Number.isFinite(rawMs) || rawMs < 0) return 0;
+  return Math.min(140, Math.round(rawMs * 3.6));
+}
+
+function normalizeHeadingDeg(rawDeg: number | null | undefined): number {
+  if (typeof rawDeg !== 'number' || !Number.isFinite(rawDeg)) return 0;
+  return ((Math.round(rawDeg) % 360) + 360) % 360;
+}
+
+function sanitizePing(ping: TelemetryPingData): TelemetryPingData {
+  const speed = typeof ping.speed === 'number' && Number.isFinite(ping.speed)
+    ? Math.max(0, Math.min(140, Math.round(ping.speed)))
+    : 0;
+  const heading = normalizeHeadingDeg(ping.heading);
+  const passengerCount = typeof ping.passengerCount === 'number' && Number.isFinite(ping.passengerCount)
+    ? Math.max(0, Math.min(55, Math.round(ping.passengerCount)))
+    : 0;
+  return { ...ping, speed, heading, passengerCount };
 }
 
 const ACTIVE_SHIFT_STORAGE_KEY = 'ats_active_shift';
@@ -83,6 +105,7 @@ export class ForegroundTrackingDaemon {
   private isOffRoute = false;
   private deviationMeters = 0;
   private targetStopOrder: number | null = null;
+  private lastError: string | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -145,6 +168,7 @@ export class ForegroundTrackingDaemon {
   public async startTracking(config: TrackingDaemonConfig): Promise<boolean> {
     this.config = config;
     this.isRunning = true;
+    this.lastError = null;
     this.currentStatus = 'ACTIVE_FOREGROUND';
     if (config.passengerCount !== undefined) {
       this.currentPassengerCount = config.passengerCount;
@@ -216,6 +240,7 @@ export class ForegroundTrackingDaemon {
     this.deviationMeters = 0;
     this.targetStopOrder = null;
     this.lastGpsFixAt = 0;
+    this.lastError = null;
     console.info(`⏹️ Foreground Tracking [${NOTIFICATION_CHANNEL_ID}] Stopped (Off-Duty Cleanup Sent)`);
   }
 
@@ -246,13 +271,16 @@ export class ForegroundTrackingDaemon {
           this.lastLat = Number(position.coords.latitude.toFixed(6));
           this.lastLng = Number(position.coords.longitude.toFixed(6));
           this.lastGpsFixAt = Date.now();
-          this.currentSpeed = Math.round((position.coords.speed || 0) * 3.6);
-          this.currentHeading = Math.round(position.coords.heading || 0);
+          this.currentSpeed = normalizeSpeedKmH(position.coords.speed);
+          this.currentHeading = normalizeHeadingDeg(position.coords.heading);
         },
         (err) => {
           if (err.message.includes('secure origins') || err.message.includes('Only secure origins')) {
             this.locationProvider = 'INSECURE_ORIGIN_SIMULATED';
+            this.lastError = null;
             this.stopGpsWatch();
+          } else if (err.code === 1) {
+            this.lastError = 'Location permission denied. Allow GPS in browser settings to broadcast bus.';
           }
         },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
@@ -332,8 +360,8 @@ export class ForegroundTrackingDaemon {
           this.lastLat = Number(position.coords.latitude.toFixed(6));
           this.lastLng = Number(position.coords.longitude.toFixed(6));
           this.lastGpsFixAt = Date.now();
-          this.currentSpeed = Math.round((position.coords.speed || 0) * 3.6);
-          this.currentHeading = Math.round(position.coords.heading || 0);
+          this.currentSpeed = normalizeSpeedKmH(position.coords.speed);
+          this.currentHeading = normalizeHeadingDeg(position.coords.heading);
 
           const ping: TelemetryPingData = {
             busId: this.config!.busId,
@@ -356,7 +384,12 @@ export class ForegroundTrackingDaemon {
           if (err.message.includes('secure origins') || err.message.includes('Only secure origins')) {
             console.warn('⚠️ Insecure HTTP Origin detected across LAN Wi-Fi. Switching to GPS Simulator fallback mode.');
             this.locationProvider = 'INSECURE_ORIGIN_SIMULATED';
+            this.lastError = null;
             await this.emitSimulatedPing(nowIso);
+          } else if (err.code === 1) {
+            this.lastError = 'Location permission denied. Enable GPS to stream to Student Radar.';
+          } else if (this.lastLat === null) {
+            this.lastError = 'Waiting for initial GPS fix...';
           }
         },
         { enableHighAccuracy: true, timeout: 4000, maximumAge: 1000 }
@@ -396,8 +429,10 @@ export class ForegroundTrackingDaemon {
     await this.sendOrBufferPing(ping);
   }
 
-  private async sendOrBufferPing(ping: TelemetryPingData): Promise<void> {
+  private async sendOrBufferPing(rawPing: TelemetryPingData): Promise<void> {
     if (!this.config) return;
+
+    const ping = sanitizePing(rawPing);
 
     // If offline, enqueue into FIFO buffer directly
     if (!navigator.onLine) {
@@ -419,10 +454,17 @@ export class ForegroundTrackingDaemon {
         body: JSON.stringify(ping),
       });
 
+      if (res.status === 204) {
+        this.isOnline = true;
+        this.lastError = 'Telemetry coordinate skipped (low GPS accuracy or speed jump >140 km/h).';
+        return;
+      }
+
       if (res.ok) {
         this.totalPings++;
         this.lastPingTime = Date.now();
         this.isOnline = true;
+        this.lastError = null;
 
         try {
           const body = await res.json();
@@ -439,12 +481,23 @@ export class ForegroundTrackingDaemon {
           await this.flushBufferedPings();
         }
       } else {
-        console.warn(`Daemon Telemetry ping refused (${res.status}). Enqueuing ping.`);
-        this.telemetryBuffer.enqueue(ping);
+        const errBody = await res.json().catch(() => null);
+        const serverMsg = errBody?.message || `Telemetry rejected (${res.status})`;
+
+        if (res.status === 401) {
+          this.lastError = 'Session expired (401). Please logout and sign in again.';
+        } else if (res.status === 400 || res.status === 403 || res.status === 409) {
+          this.lastError = serverMsg;
+        } else {
+          this.lastError = serverMsg;
+          this.telemetryBuffer.enqueue(ping);
+        }
+        console.warn(`Daemon Telemetry ping refused (${res.status}): ${serverMsg}`);
       }
     } catch (err) {
       console.error('Daemon Telemetry network error. Enqueuing to buffer:', err);
       this.isOnline = false;
+      this.lastError = 'Network unreachable — buffering telemetry offline.';
       this.telemetryBuffer.enqueue(ping);
     }
   }
@@ -460,7 +513,7 @@ export class ForegroundTrackingDaemon {
   private async flushBufferedPings(): Promise<void> {
     if (!this.config || this.telemetryBuffer.isEmpty()) return;
 
-    const bufferedPings = this.telemetryBuffer.drain();
+    const bufferedPings = this.telemetryBuffer.drain().map(sanitizePing);
     const endpoint = this.config.batchDrainEndpoint || ENDPOINTS.TELEMETRY_BATCH_DRAIN;
 
     console.info(`⚡ Flushing ${bufferedPings.length} buffered telemetry pings to ${endpoint}`);
@@ -476,6 +529,7 @@ export class ForegroundTrackingDaemon {
       });
 
       if (res.ok) {
+        this.lastError = null;
         try {
           const body = await res.json();
           if (body && typeof body.isOffRoute === 'boolean') {
@@ -488,9 +542,15 @@ export class ForegroundTrackingDaemon {
         } catch {}
         console.info(`✅ Batch drain flush successful (${bufferedPings.length} pings ingested)`);
       } else {
+        const errBody = await res.json().catch(() => null);
+        this.lastError = errBody?.message || `Batch flush failed (${res.status})`;
+        if (res.status >= 500 || res.status === 429) {
+          for (const p of bufferedPings) this.telemetryBuffer.enqueue(p);
+        }
         console.error(`❌ Batch drain flush failed (${res.status})`);
       }
     } catch (err) {
+      for (const p of bufferedPings) this.telemetryBuffer.enqueue(p);
       console.error('❌ Batch drain flush network error:', err);
     }
   }
@@ -532,6 +592,7 @@ export class ForegroundTrackingDaemon {
       targetStopOrder: this.targetStopOrder,
       wakeLockActive: this.wakeLockActive,
       isTabBackgrounded: this.isTabBackgrounded,
+      lastError: this.lastError,
     };
   }
 }
