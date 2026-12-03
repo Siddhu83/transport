@@ -177,6 +177,26 @@ export const App: React.FC = () => {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
+  // Auto-resume persisted active shift after browser tab reload/discard
+  useEffect(() => {
+    if (!session || parentDelegationActive?.activeSession) return;
+    if (trackingDaemon.getState().isRunning) return;
+
+    const saved = trackingDaemon.getPersistedShift();
+    if (!saved || saved.driverId !== session.user.id) return;
+
+    setPassengerCount(saved.passengerCount);
+    trackingDaemon
+      .startTracking({
+        busId: session.user.assignedBusId || saved.busId,
+        routeId: session.user.assignedRouteId || saved.routeId,
+        driverId: session.user.id,
+        authToken: session.token,
+        passengerCount: saved.passengerCount,
+      })
+      .then(() => setDaemonState(trackingDaemon.getState()));
+  }, [session?.user?.id, session?.token, parentDelegationActive?.activeSession]);
+
   // Poll daemon status every second to update UI
   useEffect(() => {
     if (!session) return;
@@ -393,9 +413,12 @@ export const App: React.FC = () => {
   const handleLogout = () => {
     if (daemonState.isRunning) {
       trackingDaemon.stopTracking();
+    } else {
+      trackingDaemon.clearPersistedShift();
     }
     trackingDaemon.setEmergencyStatus(false);
     setActiveIncident(null);
+    setActiveStopIndex(0);
     AuthService.clearSession();
     setSession(null);
   };
@@ -974,10 +997,24 @@ export const App: React.FC = () => {
         {/* Status Bar */}
         <div className="flex items-center justify-between px-1">
           {getStatusBadge()}
-          <span className="text-xs text-slate-400 flex items-center gap-1">
-            <Wifi className="w-3.5 h-3.5 text-blue-400" />
-            Ping Rate: 5s
-          </span>
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            {daemonState.isRunning && (
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                  daemonState.wakeLockActive
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                    : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                }`}
+                title="Browser tabs pause GPS when minimized or locked; keep console visible for continuous telemetry"
+              >
+                {daemonState.wakeLockActive ? 'Screen Awake' : 'Keep Tab Visible'}
+              </span>
+            )}
+            <span className="flex items-center gap-1">
+              <Wifi className="w-3.5 h-3.5 text-blue-400" />
+              5s
+            </span>
+          </div>
         </div>
 
         {/* Off-Route Detour Warning Banner (Sprint 18) */}
