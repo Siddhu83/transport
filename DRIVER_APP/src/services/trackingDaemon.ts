@@ -38,6 +38,7 @@ export interface TrackingDaemonState {
   isEmergency: boolean;
   isOffRoute: boolean;
   deviationMeters: number;
+  targetStopOrder: number | null;
 }
 
 const NOTIFICATION_CHANNEL_ID = 'transit_driver_tracking_channel';
@@ -74,6 +75,7 @@ export class ForegroundTrackingDaemon {
   private isEmergency = false;
   private isOffRoute = false;
   private deviationMeters = 0;
+  private targetStopOrder: number | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -155,6 +157,7 @@ export class ForegroundTrackingDaemon {
     this.currentStatus = 'IDLE';
     this.isOffRoute = false;
     this.deviationMeters = 0;
+    this.targetStopOrder = null;
     console.info(`⏹️ Android Foreground Service [${NOTIFICATION_CHANNEL_ID}] Stopped (Off-Duty Cleanup Sent)`);
   }
 
@@ -297,6 +300,9 @@ export class ForegroundTrackingDaemon {
             this.isOffRoute = body.isOffRoute;
             this.deviationMeters = body.deviationMeters ?? 0;
           }
+          if (body && typeof body.targetStopOrder === 'number' && body.targetStopOrder >= 1) {
+            this.targetStopOrder = body.targetStopOrder;
+          }
         } catch {}
 
         if (!this.telemetryBuffer.isEmpty()) {
@@ -340,6 +346,16 @@ export class ForegroundTrackingDaemon {
       });
 
       if (res.ok) {
+        try {
+          const body = await res.json();
+          if (body && typeof body.isOffRoute === 'boolean') {
+            this.isOffRoute = body.isOffRoute;
+            this.deviationMeters = body.deviationMeters ?? 0;
+          }
+          if (body && typeof body.targetStopOrder === 'number' && body.targetStopOrder >= 1) {
+            this.targetStopOrder = body.targetStopOrder;
+          }
+        } catch {}
         console.info(`✅ Batch drain flush successful (${bufferedPings.length} pings ingested)`);
       } else {
         console.error(`❌ Batch drain flush failed (${res.status})`);
@@ -383,6 +399,7 @@ export class ForegroundTrackingDaemon {
       isEmergency: this.isEmergency,
       isOffRoute: this.isOffRoute,
       deviationMeters: this.deviationMeters,
+      targetStopOrder: this.targetStopOrder,
     };
   }
 }
