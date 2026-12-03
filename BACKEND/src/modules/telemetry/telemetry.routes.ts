@@ -148,6 +148,8 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
             busId: result.busId,
             isOffRoute: result.isOffRoute ?? false,
             deviationMeters: result.deviationMeters ?? 0,
+            currentStopOrder: result.currentStopOrder ?? null,
+            targetStopOrder: result.targetStopOrder ?? null,
           });
       }
     }
@@ -263,6 +265,10 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         message: `Processed batch of ${pings.length} telemetry pings. Live state updated with latest coordinate.`,
         ingestedCount: pings.length,
         busId: result.busId,
+        isOffRoute: result.isOffRoute ?? false,
+        deviationMeters: result.deviationMeters ?? 0,
+        currentStopOrder: result.currentStopOrder ?? null,
+        targetStopOrder: result.targetStopOrder ?? null,
       });
     }
   );
