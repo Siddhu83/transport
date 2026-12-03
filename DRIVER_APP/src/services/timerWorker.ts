@@ -35,6 +35,7 @@ export class BackgroundTimer {
       const blob = new Blob([workerCode], { type: 'application/javascript' });
       const workerUrl = URL.createObjectURL(blob);
       this.worker = new Worker(workerUrl);
+      URL.revokeObjectURL(workerUrl);
 
       this.worker.onmessage = (e) => {
         if (e.data.type === 'tick' && this.onTickCallback) {
