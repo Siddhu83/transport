@@ -279,6 +279,27 @@ export async function getActiveSosIncidents(): Promise<SosIncidentResponse[]> {
       ackByAdmin: inc.ackByAdmin,
       createdAt: inc.createdAt.toISOString(),
       resolvedAt: inc.resolvedAt?.toISOString() || null,
+      bus: inc.bus
+        ? {
+            busNumber: inc.bus.busNumber,
+            licensePlate: inc.bus.licensePlate,
+            plateNumber: inc.bus.licensePlate,
+            capacity: inc.bus.capacity,
+          }
+        : undefined,
+      route: inc.route
+        ? {
+            routeNumber: inc.route.routeNumber,
+            name: inc.route.name,
+          }
+        : undefined,
+      driver: inc.driver
+        ? {
+            id: inc.driver.id,
+            name: inc.driver.name,
+            email: inc.driver.email,
+          }
+        : undefined,
     }));
   } catch (err) {
     console.warn('[SosService] Failed to load active incidents from DB:', err);
