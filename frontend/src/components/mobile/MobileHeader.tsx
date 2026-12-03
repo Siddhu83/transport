@@ -12,6 +12,7 @@ interface MobileHeaderProps {
   isConnected: boolean;
   totalBusesCount?: number;
   isFullscreen?: boolean;
+  onToggleFleetList?: () => void;
 }
 
 export const MobileHeader: React.FC<MobileHeaderProps> = ({
@@ -26,6 +27,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   isConnected,
   totalBusesCount = 0,
   isFullscreen = false,
+  onToggleFleetList,
 }) => {
   // Static time-based greeting (Zero DB fetch, zero user-name logic)
   const getGreeting = (): string => {
@@ -54,8 +56,21 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 <h1 className="text-sm font-extrabold tracking-tight text-theme-main flex items-center gap-1.5">
                   {getGreeting()}
                 </h1>
-                <p className="text-[11px] text-theme-muted mt-0.5">
-                  ANITS Campus Transit • <span className="text-blue-600 dark:text-blue-400 font-bold">{totalBusesCount} Buses Active</span>
+                <p className="text-[11px] text-theme-muted mt-0.5 flex items-center gap-1.5">
+                  <span>ANITS Campus Transit •</span>
+                  {onToggleFleetList && totalBusesCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={onToggleFleetList}
+                      className="text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+                    >
+                      {totalBusesCount} {totalBusesCount === 1 ? 'Bus' : 'Buses'} Active
+                    </button>
+                  ) : (
+                    <span className="text-blue-600 dark:text-blue-400 font-bold">
+                      {totalBusesCount} {totalBusesCount === 1 ? 'Bus' : 'Buses'} Active
+                    </span>
+                  )}
                 </p>
               </div>
 
