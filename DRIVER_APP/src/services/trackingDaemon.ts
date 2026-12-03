@@ -39,8 +39,11 @@ export interface TrackingDaemonState {
   isOffRoute: boolean;
   deviationMeters: number;
   targetStopOrder: number | null;
+  wakeLockActive: boolean;
+  isTabBackgrounded: boolean;
 }
 
+const ACTIVE_SHIFT_STORAGE_KEY = 'ats_active_shift';
 const NOTIFICATION_CHANNEL_ID = 'transit_driver_tracking_channel';
 
 // Realistic College Bus Route Waypoints
@@ -68,10 +71,14 @@ export class ForegroundTrackingDaemon {
   private simIndex = 0;
   private lastLat: number | null = null;
   private lastLng: number | null = null;
+  private lastGpsFixAt = 0;
+  private watchId: number | null = null;
   private currentSpeed = 0;
   private currentHeading = 0;
   private currentPassengerCount = 38;
   private wakeLockSentinel: any = null;
+  private wakeLockActive = false;
+  private isTabBackgrounded = false;
   private isEmergency = false;
   private isOffRoute = false;
   private deviationMeters = 0;
@@ -79,20 +86,60 @@ export class ForegroundTrackingDaemon {
 
   constructor() {
     if (typeof window !== 'undefined') {
+      this.isTabBackgrounded = document.visibilityState === 'hidden';
       window.addEventListener('online', () => this.handleNetworkRecovery());
       window.addEventListener('offline', () => {
         this.isOnline = false;
         console.warn('📶 Cellular network disconnected. Telemetry switching to FIFO buffer.');
       });
 
-      // Handle Page Visibility changes to re-acquire wake lock & trigger immediate ping upon wake-up
+      // Handle Page Visibility changes to re-acquire wake lock, flush buffered pings & emit immediately on wake
       document.addEventListener('visibilitychange', async () => {
+        this.isTabBackgrounded = document.visibilityState === 'hidden';
         if (document.visibilityState === 'visible' && this.isRunning) {
           await this.requestScreenWakeLock();
+          this.startGpsWatch();
+          if (!this.telemetryBuffer.isEmpty() && navigator.onLine) {
+            await this.flushBufferedPings();
+          }
           await this.pollAndEmitLocation();
         }
       });
     }
+  }
+
+  public getPersistedShift(): { busId: string; routeId: string; driverId: string; passengerCount: number } | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(ACTIVE_SHIFT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed?.busId && parsed?.driverId ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public clearPersistedShift(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.removeItem(ACTIVE_SHIFT_STORAGE_KEY);
+    } catch {}
+  }
+
+  private persistShift(config: TrackingDaemonConfig): void {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(
+        ACTIVE_SHIFT_STORAGE_KEY,
+        JSON.stringify({
+          busId: config.busId,
+          routeId: config.routeId,
+          driverId: config.driverId,
+          passengerCount: this.currentPassengerCount,
+        })
+      );
+    } catch {}
   }
 
   public async startTracking(config: TrackingDaemonConfig): Promise<boolean> {
@@ -107,12 +154,19 @@ export class ForegroundTrackingDaemon {
       this.locationProvider = 'SIMULATED_ROUTE';
     }
 
+    this.persistShift(config);
+
     console.info(
-      `🚀 Starting Android Foreground Service [${NOTIFICATION_CHANNEL_ID}] for Bus: ${config.busId}`
+      `🚀 Starting Foreground Tracking [${NOTIFICATION_CHANNEL_ID}] for Bus: ${config.busId}`
     );
 
-    // Re-acquire Screen Wake Lock to prevent display sleep
+    // Re-acquire Screen Wake Lock to prevent display sleep while tab is open
     await this.requestScreenWakeLock();
+
+    // Keep continuous GPS watch warm so 5s ticks avoid cold GPS timeout gaps
+    if (!config.forceSimulatedGps) {
+      this.startGpsWatch();
+    }
 
     // Start Web Worker timer to maintain background execution
     const interval = config.pingIntervalMs || 5000;
@@ -126,8 +180,10 @@ export class ForegroundTrackingDaemon {
   }
 
   public async stopTracking(): Promise<void> {
-    // Release Web Worker timer
+    // Release Web Worker timer & persistent shift flag
     backgroundTimer.stop();
+    this.stopGpsWatch();
+    this.clearPersistedShift();
 
     // Release Screen Wake Lock
     if (this.wakeLockSentinel) {
@@ -136,6 +192,7 @@ export class ForegroundTrackingDaemon {
       } catch {}
       this.wakeLockSentinel = null;
     }
+    this.wakeLockActive = false;
 
     // Send explicit OFF_DUTY telemetry signal to clean up bus pointer from student map & Redis
     if (this.config && (this.lastLat !== null || this.simIndex > 0)) {
@@ -158,11 +215,15 @@ export class ForegroundTrackingDaemon {
     this.isOffRoute = false;
     this.deviationMeters = 0;
     this.targetStopOrder = null;
-    console.info(`⏹️ Android Foreground Service [${NOTIFICATION_CHANNEL_ID}] Stopped (Off-Duty Cleanup Sent)`);
+    this.lastGpsFixAt = 0;
+    console.info(`⏹️ Foreground Tracking [${NOTIFICATION_CHANNEL_ID}] Stopped (Off-Duty Cleanup Sent)`);
   }
 
   public updatePassengerCount(count: number): void {
     this.currentPassengerCount = count;
+    if (this.config) {
+      this.persistShift(this.config);
+    }
     // Emit immediate ping when passenger count is modified
     if (this.isRunning) {
       this.pollAndEmitLocation();
@@ -173,14 +234,65 @@ export class ForegroundTrackingDaemon {
     this.locationProvider = enabled ? 'SIMULATED_ROUTE' : 'HARDWARE_GPS';
   }
 
-  private async requestScreenWakeLock(): Promise<void> {
-    if ('wakeLock' in navigator) {
+  private startGpsWatch(): void {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
+    if (this.watchId !== null) return;
+    if (this.locationProvider === 'SIMULATED_ROUTE' || this.locationProvider === 'INSECURE_ORIGIN_SIMULATED') return;
+
+    try {
+      this.watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          this.locationProvider = 'HARDWARE_GPS';
+          this.lastLat = Number(position.coords.latitude.toFixed(6));
+          this.lastLng = Number(position.coords.longitude.toFixed(6));
+          this.lastGpsFixAt = Date.now();
+          this.currentSpeed = Math.round((position.coords.speed || 0) * 3.6);
+          this.currentHeading = Math.round(position.coords.heading || 0);
+        },
+        (err) => {
+          if (err.message.includes('secure origins') || err.message.includes('Only secure origins')) {
+            this.locationProvider = 'INSECURE_ORIGIN_SIMULATED';
+            this.stopGpsWatch();
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      );
+    } catch {}
+  }
+
+  private stopGpsWatch(): void {
+    if (this.watchId !== null && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       try {
-        this.wakeLockSentinel = await (navigator as any).wakeLock.request('screen');
-        console.info('💡 Screen Wake Lock acquired for active duty shift');
-      } catch (err) {
-        console.warn('Screen Wake Lock request failed:', err);
+        navigator.geolocation.clearWatch(this.watchId);
+      } catch {}
+    }
+    this.watchId = null;
+  }
+
+  private async requestScreenWakeLock(): Promise<void> {
+    if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) {
+      this.wakeLockActive = false;
+      return;
+    }
+    try {
+      if (this.wakeLockSentinel) {
+        this.wakeLockActive = true;
+        return;
       }
+      const sentinel = await (navigator as any).wakeLock.request('screen');
+      this.wakeLockSentinel = sentinel;
+      this.wakeLockActive = true;
+      sentinel.addEventListener?.('release', () => {
+        this.wakeLockSentinel = null;
+        this.wakeLockActive = false;
+        if (this.isRunning && document.visibilityState === 'visible') {
+          this.requestScreenWakeLock();
+        }
+      });
+      console.info('💡 Screen Wake Lock acquired for active duty shift');
+    } catch (err) {
+      this.wakeLockActive = false;
+      console.warn('Screen Wake Lock request failed:', err);
     }
   }
 
@@ -195,6 +307,23 @@ export class ForegroundTrackingDaemon {
       return;
     }
 
+    // Use warm watchPosition fix if updated within the last 10s
+    if (this.lastLat !== null && this.lastLng !== null && Date.now() - this.lastGpsFixAt < 10000) {
+      const ping: TelemetryPingData = {
+        busId: this.config.busId,
+        routeId: this.config.routeId,
+        latitude: this.lastLat,
+        longitude: this.lastLng,
+        speed: this.currentSpeed,
+        heading: this.currentHeading,
+        passengerCount: this.currentPassengerCount,
+        status: this.isEmergency ? 'SOS' : 'ACTIVE',
+        timestamp: nowIso,
+      };
+      await this.sendOrBufferPing(ping);
+      return;
+    }
+
     // Try HTML5 / Native Geolocation API
     if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
@@ -202,6 +331,7 @@ export class ForegroundTrackingDaemon {
           this.locationProvider = 'HARDWARE_GPS';
           this.lastLat = Number(position.coords.latitude.toFixed(6));
           this.lastLng = Number(position.coords.longitude.toFixed(6));
+          this.lastGpsFixAt = Date.now();
           this.currentSpeed = Math.round((position.coords.speed || 0) * 3.6);
           this.currentHeading = Math.round(position.coords.heading || 0);
 
@@ -400,6 +530,8 @@ export class ForegroundTrackingDaemon {
       isOffRoute: this.isOffRoute,
       deviationMeters: this.deviationMeters,
       targetStopOrder: this.targetStopOrder,
+      wakeLockActive: this.wakeLockActive,
+      isTabBackgrounded: this.isTabBackgrounded,
     };
   }
 }
