@@ -276,33 +276,77 @@ export const App: React.FC = () => {
     };
   }, [session?.user?.assignedRouteId, session?.user?.routeNumber, session?.user?.routeName]);
 
-  // Automated Geofence Engine (Haversine Stop Arrival Evaluation)
+  // Sync activeStopIndex from backend polyline-snapped geofence engine (handles mid-route / late shift starts)
+  useEffect(() => {
+    if (!routeManifest || routeManifest.stops.length === 0) return;
+    if (typeof daemonState.targetStopOrder !== 'number' || daemonState.targetStopOrder < 1) return;
+
+    const syncedIdx = Math.min(routeManifest.stops.length - 1, Math.max(0, daemonState.targetStopOrder - 1));
+    setActiveStopIndex(syncedIdx);
+  }, [daemonState.targetStopOrder, routeManifest]);
+
+  // Automated Geofence Engine Fallback (Haversine forward-snap when offline / before backend sync)
   useEffect(() => {
     if (!daemonState.isRunning || !routeManifest || routeManifest.stops.length === 0) return;
+    if (typeof daemonState.targetStopOrder === 'number' && daemonState.targetStopOrder >= 1) return;
+
     const lat = daemonState.lastKnownLatitude;
     const lng = daemonState.lastKnownLongitude;
     if (lat === null || lng === null) return;
 
-    const currentTarget = routeManifest.stops[activeStopIndex];
-    if (!currentTarget) return;
+    const stops = routeManifest.stops;
+    const distanceMeters = (stopLat: number, stopLng: number): number => {
+      const R = 6371e3;
+      const dLat = ((stopLat - lat) * Math.PI) / 180;
+      const dLon = ((stopLng - lng) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat * Math.PI) / 180) *
+          Math.cos((stopLat * Math.PI) / 180) *
+          Math.sin(dLon / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    };
 
-    const R = 6371e3;
-    const dLat = ((currentTarget.latitude - lat) * Math.PI) / 180;
-    const dLon = ((currentTarget.longitude - lng) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos((lat * Math.PI) / 180) *
-        Math.cos((currentTarget.latitude * Math.PI) / 180) *
-        Math.sin(dLon / 2) ** 2;
-    const distMeters = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-
-    // Auto-advance if within stop geofence radius (<= 50m) or stopped at location (< 5 km/h within 75m)
-    if (distMeters <= currentTarget.geofenceRadiusMeters || (daemonState.currentSpeed < 5 && distMeters <= 75)) {
-      if (activeStopIndex < routeManifest.stops.length - 1) {
-        setActiveStopIndex((prev) => prev + 1);
+    // 1. Check if vehicle is inside any forward stop geofence (index >= activeStopIndex)
+    for (let i = activeStopIndex; i < stops.length; i++) {
+      const candidate = stops[i]!;
+      const dist = distanceMeters(candidate.latitude, candidate.longitude);
+      if (dist <= candidate.geofenceRadiusMeters || (daemonState.currentSpeed < 5 && dist <= 75)) {
+        const nextIdx = i === activeStopIndex ? Math.min(stops.length - 1, i + 1) : i;
+        if (nextIdx !== activeStopIndex) {
+          setActiveStopIndex(nextIdx);
+        }
+        return;
       }
     }
-  }, [daemonState.lastKnownLatitude, daemonState.lastKnownLongitude, daemonState.currentSpeed, daemonState.isRunning, activeStopIndex, routeManifest]);
+
+    // 2. Late-start / skipped-stops fallback: if far (>300m) from current target, snap to nearest forward stop
+    const currentTarget = stops[activeStopIndex];
+    if (!currentTarget) return;
+    const currentDist = distanceMeters(currentTarget.latitude, currentTarget.longitude);
+    if (currentDist > 300) {
+      let nearestIdx = activeStopIndex;
+      let nearestDist = currentDist;
+      for (let i = activeStopIndex + 1; i < stops.length; i++) {
+        const d = distanceMeters(stops[i]!.latitude, stops[i]!.longitude);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestIdx = i;
+        }
+      }
+      if (nearestIdx > activeStopIndex) {
+        setActiveStopIndex(nearestIdx);
+      }
+    }
+  }, [
+    daemonState.lastKnownLatitude,
+    daemonState.lastKnownLongitude,
+    daemonState.currentSpeed,
+    daemonState.isRunning,
+    daemonState.targetStopOrder,
+    activeStopIndex,
+    routeManifest,
+  ]);
 
   // Elapsed time tracker for active SOS incident
   useEffect(() => {
