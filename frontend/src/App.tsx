@@ -50,6 +50,7 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
 
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showFleetList, setShowFleetList] = useState<boolean>(false);
   const [recenterTrigger, setRecenterTrigger] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
@@ -106,8 +107,9 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
     ? (selectedFeature.properties as VehicleFeatureProperties)
     : null;
 
-  // Filtered vehicles for live search
-  const filteredVehicles = searchQuery.trim()
+  // Filtered vehicles for live search or active fleet directory
+  const isSearching = searchQuery.trim().length > 0;
+  const dropdownVehicles = isSearching
     ? interpolatedGeoJson.features.filter((f) => {
         const query = searchQuery.toLowerCase();
         const plate = (f.properties.plateNumber || '').toLowerCase();
@@ -115,6 +117,8 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
         const routeName = (f.properties.routeName || '').toLowerCase();
         return plate.includes(query) || busId.includes(query) || routeName.includes(query);
       })
+    : showFleetList
+    ? interpolatedGeoJson.features
     : [];
 
   // Handler: Selecting a bus (from map, search, or corridor directory)
@@ -126,6 +130,7 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
     }
     setSelectedBusId(vehicle.busId);
     setSearchQuery('');
+    setShowFleetList(false);
     navigate('/mybus');
   };
 
@@ -182,6 +187,7 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
         isConnected={isConnected}
         totalBusesCount={interpolatedGeoJson.features.length}
         isFullscreen={isFullscreen}
+        onToggleFleetList={() => setShowFleetList((prev) => !prev)}
       />
 
       {/* Floating Location / Warning Toast Notification (Glassmorphism & z-50 forward) */}
@@ -206,20 +212,20 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
         </div>
       )}
 
-      {/* Search Results Dropdown List (If search query active in Home mode) */}
-      {activeTab === 'home' && searchQuery.trim() && (
+      {/* Search Results / Active Fleet Dropdown List (If search query or fleet toggle active in Home mode) */}
+      {activeTab === 'home' && (isSearching || (showFleetList && interpolatedGeoJson.features.length > 0)) && (
         <div
           className="fixed left-4 right-4 z-40 max-w-md mx-auto glass-panel border border-theme-border rounded-2xl p-2 shadow-2xl backdrop-blur-xl space-y-1 max-h-60 overflow-y-auto animate-fade-in"
           style={{ top: 'calc(var(--safe-top) + 8.5rem)' }}
         >
-          {filteredVehicles.length > 0 ? (
-            filteredVehicles.map((f) => {
+          {dropdownVehicles.length > 0 ? (
+            dropdownVehicles.map((f) => {
               const p = f.properties;
               return (
                 <button
                   key={p.busId}
                   onClick={() => handleSelectBus(p as VehicleFeatureProperties)}
-                  className="w-full text-left p-2.5 rounded-xl hover:bg-theme-hover flex items-center justify-between text-xs transition-colors"
+                  className="w-full text-left p-2.5 rounded-xl hover:bg-theme-hover flex items-center justify-between text-xs transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-2">
                     <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
@@ -235,7 +241,7 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
                     </div>
                   </div>
                   <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold bg-blue-500/10 px-2 py-0.5 rounded">
-                    {p.speed || 35} km/h
+                    {p.speed ?? 0} km/h
                   </span>
                 </button>
               );
