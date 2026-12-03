@@ -208,7 +208,11 @@ export const App: React.FC = () => {
 
   // Fetch Route Manifest for assigned route with offline fallback
   useEffect(() => {
-    const routeId = session?.user?.assignedRouteId || CAMPUS_CORRIDORS[0]!.id;
+    const routeId = session?.user?.assignedRouteId;
+    if (!routeId) {
+      setRouteManifest(null);
+      return;
+    }
     let isMounted = true;
 
     const fetchManifest = async () => {
@@ -1079,6 +1083,16 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {daemonState.isRunning && daemonState.lastError && (
+          <div className="bg-amber-950/70 border border-amber-500/50 rounded-2xl p-3.5 flex items-start gap-2.5 text-amber-200 shadow-lg">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs leading-snug">
+              <span className="font-bold text-amber-300 block">Telemetry Delivery Warning</span>
+              <span className="text-amber-100/90">{daemonState.lastError}</span>
+            </div>
+          </div>
+        )}
+
         {/* ======================================================================= */}
         {/* REFERENCE B: SAMSARA CARD-STACK KIOSK (Modular Fleet Manifest)         */}
         {/* ======================================================================= */}
@@ -1437,19 +1451,14 @@ export const App: React.FC = () => {
                         >
                           {row.name}
                         </span>
-                        {row.hasBus && (
-                          <span className="bg-blue-500/20 text-blue-300 text-[9px] font-black px-1.5 py-0.2 rounded border border-blue-500/30">
-                            CURRENT
-                          </span>
-                        )}
                       </div>
-                      <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
+                      <span className="text-[9px] text-slate-400 block mt-0.5">
                         {row.code} • {row.statusText}
                       </span>
                     </div>
 
                     <span
-                      className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold shrink-0 tabular-nums ${
+                      className={`text-[10px] px-2 py-0.5 rounded font-bold shrink-0 tabular-nums ${
                         row.hasBus
                           ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                           : row.isPassed
