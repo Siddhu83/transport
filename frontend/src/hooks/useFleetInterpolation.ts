@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { VehicleFeatureProperties } from '../components/map/FleetCanvas';
 
 export interface InterpolatedVehicleState {
@@ -45,6 +45,70 @@ export const useFleetInterpolation = (
   // Store active vehicles interpolation state map
   const stateMapRef = useRef<Map<string, InterpolatedVehicleState>>(new Map());
   const animationFrameRef = useRef<number | null>(null);
+  const hadVehiclesRef = useRef<boolean>(false);
+
+  const buildSnapshot = useCallback((): GeoJSON.FeatureCollection<GeoJSON.Point, VehicleFeatureProperties> | null => {
+    if (stateMapRef.current.size === 0) {
+      if (hadVehiclesRef.current) {
+        hadVehiclesRef.current = false;
+        return { type: 'FeatureCollection', features: [] };
+      }
+      return null;
+    }
+
+    hadVehiclesRef.current = true;
+    const now = performance.now();
+    const updatedFeatures: GeoJSON.Feature<GeoJSON.Point, VehicleFeatureProperties>[] = [];
+
+    stateMapRef.current.forEach((vehicle, busId) => {
+      const elapsed = now - vehicle.startTime;
+      const duration = vehicle.durationMs || 5000;
+      const t = elapsed / duration;
+
+      let lng: number;
+      let lat: number;
+
+      if (t <= 1.0) {
+        const smoothT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        lng = lerp(vehicle.startCoords[0], vehicle.targetCoords[0], smoothT);
+        lat = lerp(vehicle.startCoords[1], vehicle.targetCoords[1], smoothT);
+        vehicle.currentHeading = lerpAngle(vehicle.startHeading, vehicle.targetHeading, smoothT);
+      } else {
+        const extraSec = Math.min((elapsed - duration) / 1000, 3.0);
+        const speedKmH = typeof vehicle.properties.speed === 'number' ? vehicle.properties.speed : 0;
+        const distKm = (speedKmH * extraSec) / 3600;
+
+        const headingRad = (vehicle.targetHeading * Math.PI) / 180;
+        const deltaLat = (distKm / 111.0) * Math.cos(headingRad);
+        const deltaLng = (distKm / (111.0 * Math.cos((vehicle.targetCoords[1] * Math.PI) / 180))) * Math.sin(headingRad);
+
+        lng = vehicle.targetCoords[0] + deltaLng;
+        lat = vehicle.targetCoords[1] + deltaLat;
+        vehicle.currentHeading = vehicle.targetHeading;
+      }
+
+      vehicle.currentCoords = [lng, lat];
+
+      updatedFeatures.push({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [lng, lat],
+        },
+        properties: {
+          ...vehicle.properties,
+          heading: vehicle.currentHeading,
+        },
+      });
+
+      stateMapRef.current.set(busId, vehicle);
+    });
+
+    return {
+      type: 'FeatureCollection',
+      features: updatedFeatures,
+    };
+  }, []);
 
   // Update target states ONLY when actual coordinate/timestamp changes for a vehicle
   useEffect(() => {
@@ -123,68 +187,21 @@ export const useFleetInterpolation = (
         currentMap.delete(busId);
       }
     }
-  }, [incomingGeoJson, defaultDurationMs]);
+
+    // Immediately sync state when SSE frames arrive (ensures background/throttled tabs update too)
+    const snapshot = buildSnapshot();
+    if (snapshot) {
+      setInterpolatedGeoJson(snapshot);
+    }
+  }, [incomingGeoJson, defaultDurationMs, buildSnapshot]);
 
   // 60 FPS requestAnimationFrame continuous smooth interpolation loop
   useEffect(() => {
     const animate = () => {
-      const now = performance.now();
-      const updatedFeatures: GeoJSON.Feature<GeoJSON.Point, VehicleFeatureProperties>[] = [];
-
-      stateMapRef.current.forEach((vehicle, busId) => {
-        const elapsed = now - vehicle.startTime;
-        const duration = vehicle.durationMs || 5000;
-        const t = elapsed / duration;
-
-        let lng: number;
-        let lat: number;
-
-        if (t <= 1.0) {
-          // Standard LERP between start coordinates and target coordinates across ping span
-          // Quadratic ease-in-out for smooth acceleration/deceleration
-          const smoothT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-          lng = lerp(vehicle.startCoords[0], vehicle.targetCoords[0], smoothT);
-          lat = lerp(vehicle.startCoords[1], vehicle.targetCoords[1], smoothT);
-          vehicle.currentHeading = lerpAngle(vehicle.startHeading, vehicle.targetHeading, smoothT);
-        } else {
-          // Smooth Extrapolation / Dead-Reckoning if next ping is slightly delayed
-          // Keeps marker moving smoothly along current heading vector instead of freezing!
-          const extraSec = Math.min((elapsed - duration) / 1000, 3.0); // max 3s extrapolation
-          const speedKmH = vehicle.properties.speed || 35;
-          const distKm = (speedKmH * extraSec) / 3600;
-
-          const headingRad = (vehicle.targetHeading * Math.PI) / 180;
-          const deltaLat = (distKm / 111.0) * Math.cos(headingRad);
-          const deltaLng = (distKm / (111.0 * Math.cos((vehicle.targetCoords[1] * Math.PI) / 180))) * Math.sin(headingRad);
-
-          lng = vehicle.targetCoords[0] + deltaLng;
-          lat = vehicle.targetCoords[1] + deltaLat;
-          vehicle.currentHeading = vehicle.targetHeading;
-        }
-
-        vehicle.currentCoords = [lng, lat];
-
-        updatedFeatures.push({
-          type: 'Feature',
-          geometry: {
-            type: 'Point',
-            coordinates: [lng, lat],
-          },
-          properties: {
-            ...vehicle.properties,
-            heading: vehicle.currentHeading,
-          },
-        });
-
-        // Save updated current state
-        stateMapRef.current.set(busId, vehicle);
-      });
-
-      setInterpolatedGeoJson({
-        type: 'FeatureCollection',
-        features: updatedFeatures,
-      });
-
+      const snapshot = buildSnapshot();
+      if (snapshot) {
+        setInterpolatedGeoJson(snapshot);
+      }
       animationFrameRef.current = requestAnimationFrame(animate);
     };
 
@@ -195,7 +212,7 @@ export const useFleetInterpolation = (
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, []);
+  }, [buildSnapshot]);
 
   return interpolatedGeoJson;
 };
