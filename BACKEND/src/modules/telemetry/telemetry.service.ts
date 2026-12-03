@@ -209,5 +209,7 @@ export async function processTelemetryPing(
     busId: ping.busId,
     isOffRoute,
     deviationMeters,
+    currentStopOrder: progress?.currentStopOrder,
+    targetStopOrder: progress?.window?.currentStop?.stopOrder,
   };
 }
