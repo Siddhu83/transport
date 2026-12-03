@@ -107,6 +107,7 @@ export const ControlTower: React.FC = () => {
   const [activeIncident, setActiveIncident] = useState<ActiveSosIncident | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
+  const dismissedSosBusesRef = useRef<Set<string>>(new Set());
 
   // Poll backend for active incidents
   useEffect(() => {
@@ -122,14 +123,24 @@ export const ControlTower: React.FC = () => {
         }
         if (res.ok) {
           const data = await res.json();
-          if (isMounted && data.incidents && data.incidents.length > 0) {
+          if (!isMounted) return;
+
+          if (data.incidents && data.incidents.length > 0) {
             const first = data.incidents[0];
+            const incidentId: string = first.incidentId || first.id;
+            if (!incidentId) return;
+
             setActiveIncident((prev) => {
-              if (prev && prev.id === first.id) return prev;
+              if (prev && (prev.id === incidentId || prev.id.startsWith('incident-'))) {
+                return prev;
+              }
               return {
-                id: first.id,
+                id: incidentId,
                 busId: first.busId,
-                plateNumber: first.bus?.plateNumber || `BUS-${first.busId.slice(0, 4)}`,
+                plateNumber:
+                  first.bus?.plateNumber ||
+                  first.bus?.licensePlate ||
+                  `BUS-${first.busId.slice(0, 4)}`,
                 routeId: first.routeId,
                 routeName: first.route?.name || 'Corridor Express',
                 driverName: first.driver?.name || 'Fleet Captain',
@@ -140,9 +151,17 @@ export const ControlTower: React.FC = () => {
                 strandedPassengerBand: first.strandedPassengerBand,
                 passengerCount: first.passengerCount || 35,
                 status: first.status,
+                dispatchedReliefBusId: first.reliefBusId || undefined,
                 triggeredAt: new Date(first.createdAt).getTime(),
                 notes: first.notes,
               };
+            });
+          } else {
+            // Clear resolved backend incidents unless a local simulation/SSE SOS is active
+            setActiveIncident((prev) => {
+              if (!prev) return null;
+              if (prev.id.startsWith('incident-') || prev.id.startsWith('sos-')) return prev;
+              return null;
             });
           }
         }
@@ -159,8 +178,16 @@ export const ControlTower: React.FC = () => {
 
   // Auto-detect SOS vehicles from live telemetry stream
   useEffect(() => {
+    // Allow buses that recovered from SOS to trigger again in future emergencies
+    for (const busId of Array.from(dismissedSosBusesRef.current)) {
+      const feature = interpolatedGeoJson.features.find((f) => f.properties.busId === busId);
+      if (!feature || feature.properties.status !== 'SOS') {
+        dismissedSosBusesRef.current.delete(busId);
+      }
+    }
+
     const liveSosFeature = interpolatedGeoJson.features.find(
-      (f) => f.properties.status === 'SOS'
+      (f) => f.properties.status === 'SOS' && !dismissedSosBusesRef.current.has(f.properties.busId)
     );
     if (liveSosFeature) {
       const props = liveSosFeature.properties as VehicleFeatureProperties;
@@ -182,8 +209,8 @@ export const ControlTower: React.FC = () => {
             plateNumber: props.plateNumber || `BUS-${props.busId.slice(0, 4).toUpperCase()}`,
             routeId: props.routeId || 'campus-corridor',
             routeName: props.routeName || 'Campus Corridor',
-            driverName: 'Fleet Captain',
-            driverPhone: '+91 98480 22334',
+            driverName: props.driverName || 'Fleet Captain',
+            driverPhone: props.driverPhone || '+91 98480 22334',
             latitude: lat,
             longitude: lng,
             reason: 'MECHANICAL_BREAKDOWN',
@@ -625,21 +652,25 @@ export const ControlTower: React.FC = () => {
     if (!activeIncident) return;
     setIsDispatching(true);
 
+    const isLocalIncident = activeIncident.id.startsWith('incident-') || activeIncident.id.startsWith('sos-');
+
     try {
-      try {
-        const res = await fetch(ENDPOINTS.SOS_DISPATCH(activeIncident.id), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...AuthService.getAuthHeaders(),
-          },
-          body: JSON.stringify({ reliefBusId }),
-        });
-        if (res.status === 401 || res.status === 403) {
-          AuthService.notifyAuthExpired();
-          return;
-        }
-      } catch {}
+      if (!isLocalIncident) {
+        try {
+          const res = await fetch(ENDPOINTS.SOS_DISPATCH(activeIncident.id), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...AuthService.getAuthHeaders(),
+            },
+            body: JSON.stringify({ reliefBusId }),
+          });
+          if (res.status === 401 || res.status === 403) {
+            AuthService.notifyAuthExpired();
+            return;
+          }
+        } catch {}
+      }
 
       const reliefBus = vehicles.find((v) => v.busId === reliefBusId);
       setActiveIncident((prev) =>
@@ -660,19 +691,30 @@ export const ControlTower: React.FC = () => {
   // Mark Incident Resolved
   const handleResolveIncident = async () => {
     if (!activeIncident) return;
-    try {
-      const res = await fetch(ENDPOINTS.SOS_RESOLVE(activeIncident.id), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...AuthService.getAuthHeaders(),
-        },
-      });
-      if (res.status === 401 || res.status === 403) {
-        AuthService.notifyAuthExpired();
-        return;
-      }
-    } catch {}
+
+    const isSimulated = activeIncident.id.startsWith('incident-');
+    const isSseDerived = activeIncident.id.startsWith('sos-');
+
+    if (isSseDerived) {
+      dismissedSosBusesRef.current.add(activeIncident.busId);
+    }
+
+    if (!isSimulated && !isSseDerived) {
+      try {
+        const res = await fetch(ENDPOINTS.SOS_RESOLVE(activeIncident.id), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...AuthService.getAuthHeaders(),
+          },
+        });
+        if (res.status === 401 || res.status === 403) {
+          AuthService.notifyAuthExpired();
+          return;
+        }
+      } catch {}
+    }
+
     setActiveIncident(null);
   };
 
