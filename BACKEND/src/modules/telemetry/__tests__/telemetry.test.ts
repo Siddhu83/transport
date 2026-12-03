@@ -60,6 +60,9 @@ describe('High-Frequency Telemetry Ingestion Integration Tests', () => {
     });
 
     assert.equal(res.statusCode, 200);
+    const pingBody = JSON.parse(res.payload);
+    assert.ok('currentStopOrder' in pingBody);
+    assert.ok('targetStopOrder' in pingBody);
 
     if (redis.status === 'ready' || redis.status === 'connect') {
       // Verify Redis Hash State
