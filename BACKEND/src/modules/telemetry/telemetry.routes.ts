@@ -22,11 +22,10 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
     const routeId = request.query.routeId;
     const res = reply.raw;
 
-    // Set SSE Headers
+    // Set SSE Headers (omit HTTP/1.1-only Connection header for HTTP/2 / Cloudflare Tunnel compatibility)
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive',
+      'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no', // Disable proxy buffering for sub-second delivery
     });
 
