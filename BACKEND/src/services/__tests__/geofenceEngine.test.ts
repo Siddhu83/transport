@@ -197,6 +197,31 @@ describe('Geofence & Polyline Snapping Engine (Sprint 14)', () => {
       assert.ok((progress.window?.currentStop.distanceMeters ?? 0) > 400);
       assert.ok(progress.progressPercent > 10 && progress.progressPercent < 40);
     });
+
+    it('should snap directly to current stop window when shift starts mid-route (late start)', async () => {
+      // Fresh bus with no prior pings starts transmitting past Stop 2 (78.05) en route to Stop 3 (78.1)
+      const lateStartPing: TelemetryPing = {
+        busId: 'BUS-LATE-START',
+        routeId: mockManifest.routeId,
+        latitude: 17.0,
+        longitude: 78.075,
+        speed: 36,
+        heading: 90,
+        accuracy: 5,
+        passengerCount: 30,
+        status: 'ACTIVE',
+        timestamp: Date.now(),
+      };
+
+      const progress = await evaluateVehicleProgress(lateStartPing, mockManifest);
+      assert.ok(progress !== null);
+      assert.equal(progress.currentStopOrder, 2);
+      assert.equal(progress.window?.busPosition, 'MIDDLE');
+      assert.equal(progress.window?.previousStop?.stopOrder, 2);
+      assert.equal(progress.window?.previousStop?.name, 'Transit Junction #2');
+      assert.equal(progress.window?.currentStop.stopOrder, 3);
+      assert.equal(progress.window?.currentStop.name, 'Central Hostels Terminal');
+    });
   });
 
   describe('Off-Route Detour State Machine (Sprint 18)', () => {
