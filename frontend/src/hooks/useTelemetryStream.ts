@@ -38,6 +38,7 @@ export const useTelemetryStream = (
   const eventSourceRef = useRef<EventSource | null>(null);
   const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectAttemptRef = useRef<number>(0);
+  const lastFrameAtRef = useRef<number>(Date.now());
 
   const cleanup = useCallback(() => {
     if (eventSourceRef.current) {
@@ -65,11 +66,13 @@ export const useTelemetryStream = (
       es.onopen = () => {
         setStatus('CONNECTED');
         reconnectAttemptRef.current = 0;
+        lastFrameAtRef.current = Date.now();
       };
 
       es.addEventListener('fleet-snapshot', (event: MessageEvent) => {
         try {
           const startTime = performance.now();
+          lastFrameAtRef.current = Date.now();
           const payload = JSON.parse(event.data);
 
           if (payload && payload.type === 'FeatureCollection') {
@@ -105,10 +108,33 @@ export const useTelemetryStream = (
   }, [routeId, cleanup]);
 
   useEffect(() => {
-    if (autoConnect) {
-      connect();
-    }
+    if (!autoConnect) return;
+
+    connect();
+
+    const ensureLiveStream = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const es = eventSourceRef.current;
+      const isStale = Date.now() - lastFrameAtRef.current > 6000;
+      if (!es || es.readyState === EventSource.CLOSED || isStale) {
+        reconnectAttemptRef.current = 0;
+        connect();
+      }
+    };
+
+    const watchdog = setInterval(ensureLiveStream, 5000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') ensureLiveStream();
+    };
+    const onOnline = () => ensureLiveStream();
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+
     return () => {
+      clearInterval(watchdog);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
       cleanup();
     };
   }, [autoConnect, connect, cleanup]);
