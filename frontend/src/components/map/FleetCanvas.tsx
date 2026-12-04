@@ -100,6 +100,37 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
   const noticeTimerRef = useRef<number | null>(null);
   const hasUserMovedRef = useRef<boolean>(false);
   const hasAutoFocusedFleetRef = useRef<boolean>(false);
+  const prevSelectedBusRef = useRef<string | null | undefined>(selectedBusId);
+  const prevRecenterTriggerRef = useRef<number | undefined>(recenterTrigger);
+
+  const focusFleetOnMap = (
+    map: maplibregl.Map,
+    features: GeoJSON.Feature<GeoJSON.Point, VehicleFeatureProperties>[]
+  ) => {
+    if (features.length === 0) return;
+    if (features.length === 1) {
+      const busCoords = features[0]!.geometry.coordinates as [number, number];
+      const userCoords = userLocationRef.current;
+      if (userCoords) {
+        const dLng = Math.abs(busCoords[0] - userCoords[0]);
+        const dLat = Math.abs(busCoords[1] - userCoords[1]);
+        // Fit both user and bus when within ~30km; otherwise focus directly on the bus
+        if (dLng < 0.3 && dLat < 0.3) {
+          const bounds = new maplibregl.LngLatBounds(userCoords, userCoords).extend(busCoords);
+          map.fitBounds(bounds, { padding: 90, maxZoom: 14.5, duration: 900 });
+          return;
+        }
+      }
+      map.flyTo({ center: busCoords, zoom: 14, pitch: 25, speed: 1.2 });
+      return;
+    }
+
+    const bounds = new maplibregl.LngLatBounds();
+    for (const f of features) {
+      bounds.extend(f.geometry.coordinates as [number, number]);
+    }
+    map.fitBounds(bounds, { padding: 80, maxZoom: 14, duration: 900 });
+  };
 
   const showLocationNotice = (msg: string | null) => {
     setLocationNotice(msg);
@@ -453,7 +484,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
             });
           }
 
-          if (flyTo) {
+          if (flyTo && (isManual || (!selectedBusId && !hasAutoFocusedFleetRef.current))) {
             targetMap.flyTo({
               center: coords,
               zoom: 15,
@@ -512,25 +543,15 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     if (source && geoJsonData) {
       source.setData(geoJsonData);
 
-      // If no user GPS lock & user hasn't manually panned, bring active fleet into view on first arrival
+      // Bring active fleet into view on first arrival unless user already selected a bus or panned
       if (
         !selectedBusId &&
-        !userLocationRef.current &&
         !hasUserMovedRef.current &&
         !hasAutoFocusedFleetRef.current &&
         geoJsonData.features.length > 0
       ) {
         hasAutoFocusedFleetRef.current = true;
-        if (geoJsonData.features.length === 1) {
-          const coords = geoJsonData.features[0]!.geometry.coordinates as [number, number];
-          mapRef.current.flyTo({ center: coords, zoom: 14, pitch: 25, speed: 1.2 });
-        } else {
-          const bounds = new maplibregl.LngLatBounds();
-          for (const f of geoJsonData.features) {
-            bounds.extend(f.geometry.coordinates as [number, number]);
-          }
-          mapRef.current.fitBounds(bounds, { padding: 80, maxZoom: 14, duration: 900 });
-        }
+        focusFleetOnMap(mapRef.current, geoJsonData.features);
       }
     }
   }, [geoJsonData, isLoaded]);
@@ -578,8 +599,13 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     }
   }, [selectedBusId, isLoaded]);
 
-  // Smooth camera fly-to when selectedBusId or recenterTrigger updates
+  // Smooth camera fly-to when selectedBusId or recenterTrigger explicitly updates
   useEffect(() => {
+    const prevSelected = prevSelectedBusRef.current;
+    const prevRecenter = prevRecenterTriggerRef.current;
+    prevSelectedBusRef.current = selectedBusId;
+    prevRecenterTriggerRef.current = recenterTrigger;
+
     if (!mapRef.current || !isLoaded) return;
 
     if (selectedBusId) {
@@ -594,15 +620,18 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           curve: 1.2,
         });
       }
-    } else {
-      // Global fleet overview
-      mapRef.current.flyTo({
-        center: center,
-        zoom: zoom,
-        pitch: 25,
-        speed: 1.0,
-        curve: 1.2,
-      });
+    } else if (prevSelected || prevRecenter !== recenterTrigger) {
+      if (geoJsonData && geoJsonData.features.length > 0) {
+        focusFleetOnMap(mapRef.current, geoJsonData.features);
+      } else {
+        mapRef.current.flyTo({
+          center: center,
+          zoom: zoom,
+          pitch: 25,
+          speed: 1.0,
+          curve: 1.2,
+        });
+      }
     }
   }, [selectedBusId, recenterTrigger, isLoaded]);
 
