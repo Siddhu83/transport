@@ -39,6 +39,24 @@ export const useTelemetryStream = (
   const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectAttemptRef = useRef<number>(0);
   const lastFrameAtRef = useRef<number>(Date.now());
+  const lastSseAtRef = useRef<number>(0);
+
+  const fetchSnapshot = useCallback(async () => {
+    const query = routeId ? `?routeId=${encodeURIComponent(routeId)}` : '';
+    const url = `${ENDPOINTS.TELEMETRY_SNAPSHOT}${query}`;
+    const startTime = performance.now();
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (payload && payload.type === 'FeatureCollection') {
+        setGeoJsonData(payload);
+        lastFrameAtRef.current = Date.now();
+        setStatus((prev) => (prev === 'CONNECTED' ? prev : 'CONNECTED'));
+        setLatencyMs(Math.max(1, Math.round(performance.now() - startTime)));
+      }
+    } catch {}
+  }, [routeId]);
 
   const cleanup = useCallback(() => {
     if (eventSourceRef.current) {
@@ -53,6 +71,7 @@ export const useTelemetryStream = (
 
   const connect = useCallback(() => {
     cleanup();
+    lastFrameAtRef.current = Date.now();
 
     const query = routeId ? `?routeId=${encodeURIComponent(routeId)}` : '';
     const url = `${ENDPOINTS.TELEMETRY_STREAM}${query}`;
@@ -72,7 +91,9 @@ export const useTelemetryStream = (
       es.addEventListener('fleet-snapshot', (event: MessageEvent) => {
         try {
           const startTime = performance.now();
-          lastFrameAtRef.current = Date.now();
+          const now = Date.now();
+          lastFrameAtRef.current = now;
+          lastSseAtRef.current = now;
           const payload = JSON.parse(event.data);
 
           if (payload && payload.type === 'FeatureCollection') {
@@ -110,23 +131,37 @@ export const useTelemetryStream = (
   useEffect(() => {
     if (!autoConnect) return;
 
+    fetchSnapshot();
     connect();
 
     const ensureLiveStream = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const es = eventSourceRef.current;
-      const isStale = Date.now() - lastFrameAtRef.current > 6000;
+      const now = Date.now();
+
+      // If SSE hasn't delivered a frame recently (e.g. mobile tunnel proxy buffering), poll snapshot
+      if (now - lastSseAtRef.current > 3500) {
+        fetchSnapshot();
+      }
+
+      const isStale = now - lastFrameAtRef.current > 12000;
       if (!es || es.readyState === EventSource.CLOSED || isStale) {
         reconnectAttemptRef.current = 0;
         connect();
       }
     };
 
-    const watchdog = setInterval(ensureLiveStream, 5000);
+    const watchdog = setInterval(ensureLiveStream, 2500);
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') ensureLiveStream();
+      if (document.visibilityState === 'visible') {
+        fetchSnapshot();
+        ensureLiveStream();
+      }
     };
-    const onOnline = () => ensureLiveStream();
+    const onOnline = () => {
+      fetchSnapshot();
+      ensureLiveStream();
+    };
 
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('online', onOnline);
@@ -137,7 +172,7 @@ export const useTelemetryStream = (
       window.removeEventListener('online', onOnline);
       cleanup();
     };
-  }, [autoConnect, connect, cleanup]);
+  }, [autoConnect, connect, cleanup, fetchSnapshot]);
 
   return {
     geoJsonData,
