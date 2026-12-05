@@ -108,6 +108,7 @@ export const ControlTower: React.FC = () => {
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
   const dismissedSosBusesRef = useRef<Set<string>>(new Set());
+  const dismissedIncidentIdsRef = useRef<Set<string>>(new Set());
 
   // Poll backend for active incidents
   useEffect(() => {
@@ -125,10 +126,14 @@ export const ControlTower: React.FC = () => {
           const data = await res.json();
           if (!isMounted) return;
 
-          if (data.incidents && data.incidents.length > 0) {
-            const first = data.incidents[0];
+          const visibleIncidents = (data.incidents || []).filter((inc: any) => {
+            const incId: string = inc.incidentId || inc.id;
+            return Boolean(incId) && !dismissedIncidentIdsRef.current.has(incId);
+          });
+
+          if (visibleIncidents.length > 0) {
+            const first = visibleIncidents[0];
             const incidentId: string = first.incidentId || first.id;
-            if (!incidentId) return;
 
             setActiveIncident((prev) => {
               if (prev && (prev.id === incidentId || prev.id.startsWith('incident-'))) {
@@ -232,11 +237,13 @@ export const ControlTower: React.FC = () => {
       setElapsedSeconds(0);
       return;
     }
-    const interval = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
+    const updateElapsed = () => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - activeIncident.triggeredAt) / 1000)));
+    };
+    updateElapsed();
+    const interval = setInterval(updateElapsed, 1000);
     return () => clearInterval(interval);
-  }, [activeIncident]);
+  }, [activeIncident?.id, activeIncident?.status, activeIncident?.triggeredAt]);
 
   // Format Elapsed Time MM:SS
   const formatTimer = (totalSeconds: number): string => {
@@ -692,16 +699,20 @@ export const ControlTower: React.FC = () => {
   const handleResolveIncident = async () => {
     if (!activeIncident) return;
 
-    const isSimulated = activeIncident.id.startsWith('incident-');
-    const isSseDerived = activeIncident.id.startsWith('sos-');
+    const targetId = activeIncident.id;
+    const isSimulated = targetId.startsWith('incident-');
+    const isSseDerived = targetId.startsWith('sos-');
 
+    dismissedIncidentIdsRef.current.add(targetId);
     if (isSseDerived) {
       dismissedSosBusesRef.current.add(activeIncident.busId);
     }
 
+    setActiveIncident(null);
+
     if (!isSimulated && !isSseDerived) {
       try {
-        const res = await fetch(ENDPOINTS.SOS_RESOLVE(activeIncident.id), {
+        const res = await fetch(ENDPOINTS.SOS_RESOLVE(targetId), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -714,8 +725,6 @@ export const ControlTower: React.FC = () => {
         }
       } catch {}
     }
-
-    setActiveIncident(null);
   };
 
   const handleLogout = () => {
