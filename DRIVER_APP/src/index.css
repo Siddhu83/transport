@@ -8,9 +8,9 @@
 */
 
 :root, [data-theme="dark"] {
-  /* Typography Tokens */
+  /* Typography Tokens (Unified Poppins across UI & tabular metrics) */
   --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-mono: 'Poppins', system-ui, -apple-system, sans-serif;
 
   /* Base Surfaces (Solid Deep Slate & Charcoal) */
   --b1: #0b0f17;          /* base-100: Kiosk background canvas */
@@ -87,7 +87,7 @@
 @theme {
   /* Font Family Definitions for Tailwind CSS v4 */
   --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-mono: 'Poppins', system-ui, -apple-system, sans-serif;
 
   /* Transit Utility Theme Tokens mapped for Tailwind CSS v4 */
   --color-base-100: var(--b1);
@@ -133,8 +133,9 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  .font-sans {
-    font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  .font-sans,
+  .font-mono {
+    font-family: var(--font-sans);
   }
 }
 
