@@ -302,7 +302,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         type: 'symbol',
         source: 'buses-source',
         layout: {
-          'text-field': ['get', 'plateNumber'],
+          'text-field': ['coalesce', ['get', 'plateNumber'], ['get', 'busNumber'], 'BUS'],
           'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
           'text-size': 11,
           'text-offset': [0, 1.4],
@@ -686,18 +686,12 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         return;
       }
     }
-    if (userLocation && mapRef.current) {
+    if (geoJsonData && geoJsonData.features.length > 0 && mapRef.current) {
+      focusFleetOnMap(mapRef.current, geoJsonData.features);
+    } else if (userLocation && mapRef.current) {
       mapRef.current.flyTo({
         center: userLocation,
         zoom: 14.5,
-        pitch: 25,
-        speed: 1.2,
-      });
-    } else if (geoJsonData && geoJsonData.features.length > 0 && mapRef.current) {
-      const coords = geoJsonData.features[0]!.geometry.coordinates as [number, number];
-      mapRef.current.flyTo({
-        center: coords,
-        zoom: 14,
         pitch: 25,
         speed: 1.2,
       });
