@@ -11,6 +11,7 @@ export const ENDPOINTS = {
   AUTH_LOGIN: `${API_BASE_URL}/auth/login`,
   AUTH_ME: `${API_BASE_URL}/auth/me`,
   TELEMETRY_STREAM: `${API_BASE_URL}/telemetry/stream`,
+  TELEMETRY_SNAPSHOT: `${API_BASE_URL}/telemetry/snapshot`,
   TELEMETRY_PING: `${API_BASE_URL}/telemetry/ping`,
   TELEMETRY_BATCH_DRAIN: `${API_BASE_URL}/telemetry/batch-drain`,
   ROUTE_MANIFEST: (id: string) => `${API_BASE_URL}/routes/${id}/manifest`,
