@@ -1,17 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Gauge,
-  Users,
-  BatteryCharging,
-  Maximize2,
-  Minimize2,
   AlertTriangle,
-  Play,
-  Square,
   Wifi,
   WifiOff,
   Bus,
-  LogOut,
   Lock,
   Mail,
   KeyRound,
@@ -20,17 +12,19 @@ import {
   AlertOctagon,
   X,
   Check,
-  MapPin,
-  Clock,
-  Flag,
-  QrCode,
-  Route as RouteIcon,
 } from 'lucide-react';
 import { requestBatteryExemption } from './services/batteryOptimization';
 import { trackingDaemon, TrackingDaemonState } from './services/trackingDaemon';
 import { AuthService, AuthSession, DelegationActiveStatus } from './services/auth';
 import { DelegateShiftModal } from './components/DelegateShiftModal';
 import { RouteConfigModal } from './components/RouteConfigModal';
+import { ConsoleCard } from './components/console/ConsoleCard';
+import { DriverHeader } from './components/console/DriverHeader';
+import { ShiftControlCard } from './components/console/ShiftControlCard';
+import { RouteWindowCard } from './components/console/RouteWindowCard';
+import { PassengerLoadCard } from './components/console/PassengerLoadCard';
+import { TelematicsCard } from './components/console/TelematicsCard';
+import { ActiveSosCard, SosTriggerCard } from './components/console/SosCard';
 import { RouteManifest } from './types/route';
 import { ENDPOINTS } from './config/api';
 import {
@@ -620,7 +614,7 @@ export const App: React.FC = () => {
   const getStatusBadge = () => {
     if (activeIncident) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-600 text-white shadow-lg shadow-rose-900/60 animate-pulse">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-600 text-white border border-rose-500">
           <AlertOctagon className="w-3.5 h-3.5" />
           EMERGENCY SOS ACTIVE
         </span>
@@ -628,15 +622,15 @@ export const App: React.FC = () => {
     }
     if (!daemonState.isRunning) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
-          <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700">
+          <span className="w-2 h-2 rounded-full bg-slate-500" />
           OFF DUTY
         </span>
       );
     }
     if (daemonState.isOffRoute) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
           OFF-ROUTE DETOUR
         </span>
@@ -644,16 +638,16 @@ export const App: React.FC = () => {
     }
     if (!daemonState.isOnline) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 animate-pulse">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35">
           <WifiOff className="w-3.5 h-3.5" />
-          CELLULAR DISCONNECT ({daemonState.bufferedPingsCount} BUFFERED)
+          OFFLINE ({daemonState.bufferedPingsCount} BUFFERED)
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-        <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
-        ON DUTY (LIVE TELEMETRY)
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/35">
+        <span className="w-2 h-2 rounded-full bg-blue-400" />
+        ON DUTY • LIVE
       </span>
     );
   };
@@ -730,61 +724,58 @@ export const App: React.FC = () => {
   if (!session) {
     return (
       <div
-        className="min-h-screen bg-[#0b0f17] text-slate-100 font-sans flex items-center justify-center p-4 selection:bg-blue-500/30 selection:text-blue-200"
+        className="min-h-screen bg-[#0a0e14] text-slate-100 font-sans flex items-center justify-center p-4 selection:bg-blue-500/30 selection:text-blue-200"
         style={{
           paddingTop: 'calc(max(env(safe-area-inset-top, 0px), 1rem) + 0.5rem)',
           paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 1rem) + 0.5rem)',
         }}
       >
-        <div className="w-full max-w-md space-y-6">
-          {/* App Branding Header */}
-          <div className="text-center space-y-3">
-            <div className="inline-flex p-4 rounded-3xl bg-blue-600 p-0.5 shadow-xl shadow-blue-950/40">
-              <div className="bg-slate-950 p-4 rounded-[22px]">
-                <Bus className="w-10 h-10 text-blue-400" />
-              </div>
+        <div className="w-full max-w-md space-y-5">
+          <div className="flex items-center gap-3 px-1">
+            <div className="w-11 h-11 rounded-xl bg-[#11161f] border border-slate-800 flex items-center justify-center shrink-0">
+              <Bus className="w-5 h-5 text-blue-400" />
             </div>
             <div>
-              <h1 className="text-2xl font-black tracking-tight text-white">ANITS CAPTAIN CONSOLE</h1>
-              <p className="text-xs text-slate-400 mt-1">Driver Kiosk Telemetry & Emergency Dispatch Portal</p>
+              <h1 className="text-lg font-bold tracking-tight text-white">ANITS Captain Console</h1>
+              <p className="text-xs text-slate-400">Driver Telemetry & Dispatch Portal</p>
             </div>
           </div>
 
-          {/* Login Glass Card */}
-          {/* Claiming Delegated Pass Loading Banner */}
           {isClaimingTicket && (
-            <div className="glass-card rounded-3xl p-5 border border-cyan-500/40 bg-cyan-950/40 flex items-center gap-3 text-cyan-300">
-              <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin shrink-0" />
-              <div>
-                <p className="font-bold text-xs text-white">Validating Shift Handover Pass...</p>
-                <p className="text-[11px] text-cyan-300/80">Claiming temporary driver credentials from QR ticket</p>
+            <ConsoleCard tone="default">
+              <div className="flex items-center gap-3 text-blue-300">
+                <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0" />
+                <div>
+                  <p className="font-semibold text-xs text-white">Validating Shift Handover Pass</p>
+                  <p className="text-[11px] text-slate-400">Claiming temporary driver credentials from QR ticket</p>
+                </div>
               </div>
-            </div>
+            </ConsoleCard>
           )}
 
           {claimError && (
-            <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-4 text-xs text-rose-300 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>{claimError}</span>
+            <ConsoleCard tone="danger">
+              <div className="text-xs text-rose-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{claimError}</span>
+                </div>
+                <button
+                  onClick={() => setClaimError(null)}
+                  className="text-rose-300 hover:text-white text-xs font-semibold cursor-pointer"
+                >
+                  Dismiss
+                </button>
               </div>
-              <button
-                onClick={() => setClaimError(null)}
-                className="text-rose-400 hover:text-white text-xs font-bold cursor-pointer"
-              >
-                Dismiss
-              </button>
-            </div>
+            </ConsoleCard>
           )}
 
-          <div className="glass-card rounded-3xl p-6 space-y-5 border border-slate-800">
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
-              <Lock className="w-4 h-4 text-blue-400" />
-              <h2 className="text-sm font-bold text-white uppercase tracking-wider">Captain Authentication</h2>
-            </div>
-
+          <ConsoleCard
+            title="Captain Authentication"
+            icon={<Lock className="w-3.5 h-3.5 text-blue-400" />}
+          >
             {loginError && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3 text-xs text-rose-300 flex items-center gap-2">
+              <div className="bg-rose-500/10 border border-rose-500/35 rounded-lg p-3 text-xs text-rose-300 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>{loginError}</span>
               </div>
@@ -794,14 +785,14 @@ export const App: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">Driver Email</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
+                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                   <input
                     type="email"
                     required
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
                     placeholder="captain@transport.college.edu"
-                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
                   />
                 </div>
               </div>
@@ -809,14 +800,14 @@ export const App: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">Captain Password</label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
+                  <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                   <input
                     type="password"
                     required
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
                   />
                 </div>
               </div>
@@ -824,15 +815,15 @@ export const App: React.FC = () => {
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="w-full min-h-[54px] py-3.5 px-4 rounded-xl font-bold text-xs tracking-wider uppercase bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-950/50 transition-all transform active:scale-98 disabled:opacity-50 cursor-pointer"
+                className="w-full min-h-[48px] py-3 px-4 rounded-xl font-bold text-xs tracking-wider uppercase bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/50 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isLoggingIn ? 'Authenticating...' : 'Sign In To Captain Console'}
               </button>
             </form>
-          </div>
+          </ConsoleCard>
 
           <p className="text-center text-[11px] text-slate-500">
-            🔒 Captain accounts are provisioned by College Transport Authority.
+            Captain accounts are provisioned by the College Transport Authority.
           </p>
         </div>
       </div>
@@ -850,161 +841,91 @@ export const App: React.FC = () => {
     name: routeManifest?.name || user.routeName || 'No Active Corridor',
   };
 
-  // Radial progress math for SOS press-and-hold (circle radius 44, circumference ~276.46)
-  const RADIUS = 44;
-  const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-  const strokeDashoffset = CIRCUMFERENCE * (1 - sosHoldProgress / 100);
-
   // Dynamic header top padding accounting for notch and fullscreen mode
   const headerTopPadding = isFullscreen
     ? 'calc(max(env(safe-area-inset-top, 0px), 1.5rem) + 0.5rem)'
     : 'calc(max(env(safe-area-inset-top, 0px), 0.5rem) + 0.5rem)';
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-slate-100 font-sans pb-16 selection:bg-blue-500/30 selection:text-blue-200">
-      {/* Top Header Bar (Opaque background prevents content bleed-through on scroll) */}
-      <header
-        className="sticky top-0 z-50 bg-[#0b0f17] px-3 sm:px-4 pb-3 flex items-center justify-between border-b border-slate-800 shadow-md shadow-black/40 transition-[padding] duration-200"
-        style={{ paddingTop: headerTopPadding }}
-      >
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 mr-2">
-          <div className="relative shrink-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-blue-600 p-0.5 shadow-lg shadow-blue-950/40">
-              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-                <Bus className="w-5 h-5 sm:w-6 sm:h-6 text-blue-400" />
-              </div>
-            </div>
-            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 sm:w-3.5 sm:h-3.5 bg-blue-500 border-2 border-slate-950 rounded-full"></span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <h1 className="font-bold text-sm sm:text-base tracking-tight text-white truncate">{user.name}</h1>
-              <span className="bg-blue-500/20 text-blue-300 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded border border-blue-500/30 flex items-center gap-1 shrink-0">
-                <UserCheck className="w-3 h-3 text-blue-400" />
-                <span className="hidden xs:inline">VERIFIED</span>
-              </span>
-            </div>
-            <p className="text-[11px] sm:text-xs text-slate-400 flex items-center gap-1 mt-0.5 truncate">
-              <span className="truncate">{user.licensePlate || user.busNumber}</span>
-              <span>•</span>
-              <span className="text-sky-400 font-medium shrink-0">{activeCorridor.routeNumber}</span>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {!user.isDelegated && (
-            <button
-              onClick={() => setIsRouteModalOpen(true)}
-              className="glass-button p-2 sm:p-2.5 rounded-xl text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 border border-sky-500/30 flex items-center gap-1.5 text-xs font-semibold active:scale-95 cursor-pointer"
-              title="Configure Route / Import KML & GPX"
-            >
-              <RouteIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">Route</span>
-            </button>
-          )}
-
-          {!user.isDelegated && (
-            <button
-              onClick={() => setIsDelegateModalOpen(true)}
-              className="glass-button p-2 sm:p-2.5 rounded-xl text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 border border-amber-500/30 flex items-center gap-1.5 text-xs font-semibold active:scale-95 cursor-pointer"
-              title="Handover Bus / Generate QR Pass"
-            >
-              <QrCode className="w-4 h-4" />
-              <span className="hidden sm:inline">Handover</span>
-            </button>
-          )}
-
-          <button
-            onClick={toggleFullscreen}
-            className="glass-button p-2 sm:p-2.5 rounded-xl text-slate-300 hover:text-white flex items-center gap-1.5 text-xs font-medium active:scale-95"
-            title="Toggle Fullscreen Mode"
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="glass-button p-2 sm:p-2.5 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/20 flex items-center gap-1.5 text-xs font-medium active:scale-95"
-            title="Sign Out"
-          >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#0a0e14] text-slate-100 font-sans pb-16 selection:bg-blue-500/30 selection:text-blue-200">
+      <DriverHeader
+        driverName={user.name}
+        vehicleLabel={user.licensePlate || user.busNumber || 'UNASSIGNED'}
+        routeNumber={activeCorridor.routeNumber}
+        isDelegated={Boolean(user.isDelegated)}
+        isFullscreen={isFullscreen}
+        headerTopPadding={headerTopPadding}
+        onToggleFullscreen={toggleFullscreen}
+        onLogout={handleLogout}
+      />
 
       {/* Main Kiosk Content Area */}
       <main
-        className="max-w-md mx-auto px-4 pt-4 space-y-4"
+        className="max-w-md mx-auto px-4 pt-4 space-y-3.5"
         style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 1rem) + 2rem)' }}
       >
-        {/* Amber Delegated Shift Active HUD Banner (Substitute View) */}
         {user.isDelegated && (
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-300 text-xs flex items-center justify-between gap-3 shadow-lg shadow-amber-950/20">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-1.5 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 shrink-0">
-                <UserCheck className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="font-bold text-amber-200 truncate">Delegated Shift Active</p>
-                <p className="text-[11px] text-amber-400/80 truncate">
-                  Acting for {user.parentDriverName || 'Primary Captain'} • Auto-expires in 4 hrs
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={handleEndDelegatedShift}
-              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] tracking-wide uppercase transition-colors shrink-0 shadow cursor-pointer active:scale-95"
-            >
-              Release Bus
-            </button>
-          </div>
-        )}
-
-        {/* Parent Driver: Active Delegation Lockout Banner (Parent View - Item 3.1) */}
-        {!user.isDelegated && parentDelegationActive?.activeSession && (
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-300 text-xs space-y-2.5 shadow-lg shadow-amber-950/20">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="p-1.5 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 shrink-0">
-                  <UserCheck className="w-4 h-4" />
-                </div>
+          <ConsoleCard tone="warning">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserCheck className="w-4 h-4 text-amber-400 shrink-0" />
                 <div className="min-w-0">
-                  <p className="font-bold text-amber-200 truncate">Shift Delegated — Telemetry Paused</p>
-                  <p className="text-[11px] text-amber-400/80 truncate">
-                    Substitute <span className="font-semibold text-white">{parentDelegationActive.activeSession.delegateName || 'Relief Driver'}</span> is on duty
+                  <p className="font-semibold text-xs text-amber-200 truncate">Delegated Shift Active</p>
+                  <p className="text-[11px] text-amber-300/80 truncate">
+                    Acting for {user.parentDriverName || 'Primary Captain'} • 4h limit
                   </p>
                 </div>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30 shrink-0">
+              <button
+                type="button"
+                onClick={handleEndDelegatedShift}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] tracking-wide uppercase transition-colors shrink-0 cursor-pointer"
+              >
+                Release Bus
+              </button>
+            </div>
+          </ConsoleCard>
+        )}
+
+        {!user.isDelegated && parentDelegationActive?.activeSession && (
+          <ConsoleCard
+            tone="warning"
+            title="Shift Delegated — Telemetry Paused"
+            icon={<UserCheck className="w-3.5 h-3.5 text-amber-400" />}
+            headerRight={
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold border border-amber-500/30">
                 LOCKED
               </span>
-            </div>
-            <p className="text-[11px] text-slate-300 leading-snug">
-              Telemetry transmission is locked for parent driver while substitute is active. Tap below to revoke delegation and take back control.
+            }
+          >
+            <p className="text-xs text-slate-300 leading-snug">
+              Substitute{' '}
+              <span className="font-semibold text-white">
+                {parentDelegationActive.activeSession.delegateName || 'Relief Driver'}
+              </span>{' '}
+              is currently on duty. Revoke delegation below to resume transmission.
             </p>
             <button
+              type="button"
               onClick={async () => {
                 if (!confirm('Revoke substitute driver access and take back control of your bus?')) return;
                 await AuthService.revokeDelegation(session.token, parentDelegationActive.activeSession?.jti);
                 setParentDelegationActive(null);
               }}
-              className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer active:scale-98"
+              className="w-full py-2.5 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
             >
               Revoke Delegation & Take Back Bus
             </button>
-          </div>
+          </ConsoleCard>
         )}
 
         {/* Status Bar */}
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center justify-between px-0.5">
           {getStatusBadge()}
           <div className="flex items-center gap-2 text-xs text-slate-400">
             {daemonState.isRunning && (
               <span
-                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
                   daemonState.wakeLockActive
                     ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
                     : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
@@ -1014,572 +935,91 @@ export const App: React.FC = () => {
                 {daemonState.wakeLockActive ? 'Screen Awake' : 'Keep Tab Visible'}
               </span>
             )}
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1 font-mono text-[11px]">
               <Wifi className="w-3.5 h-3.5 text-blue-400" />
               5s
             </span>
           </div>
         </div>
 
-        {/* Off-Route Detour Warning Banner (Sprint 18) */}
         {daemonState.isOffRoute && daemonState.isRunning && (
-          <div className="p-3.5 rounded-2xl bg-amber-500/15 border-2 border-amber-500/50 text-amber-200 text-xs space-y-1.5 shadow-lg shadow-amber-950/30 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-amber-400 flex items-center gap-2 text-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                Off-Route Detour Detected
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/25 text-amber-300 font-bold border border-amber-500/40">
+          <ConsoleCard
+            tone="warning"
+            title="Off-Route Detour Detected"
+            icon={<AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
+            headerRight={
+              <span className="text-[11px] font-mono font-semibold text-amber-300">
                 ~{daemonState.deviationMeters}m off corridor
               </span>
-            </div>
-            <p className="text-[11px] text-slate-300 leading-snug">
-              Vehicle has diverged from the designated polyline corridor for over 45 seconds. Stop ETAs are temporarily paused. Detour alert will auto-clear once you return within 150m of the corridor.
+            }
+          >
+            <p className="text-xs text-slate-300 leading-snug">
+              Vehicle has diverged from the corridor polyline for over 45 seconds. Stop ETAs are paused until you return within 150 m.
             </p>
-          </div>
+          </ConsoleCard>
         )}
 
-        {/* ACTIVE SOS EMERGENCY BANNER (If Incident Triggered) */}
         {activeIncident && (
-          <div className="glass-card-rose rounded-3xl p-5 border-2 border-rose-500 space-y-3 glow-rose animate-pulse">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 bg-rose-600 rounded-2xl text-white">
-                  <ShieldAlert className="w-6 h-6 animate-spin-slow" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black tracking-wider uppercase text-rose-300 bg-rose-950/80 px-2 py-0.5 rounded border border-rose-500/40">
-                      INCIDENT {activeIncident.incidentId}
-                    </span>
-                    <span className="text-[10px] text-rose-200   font-bold">
-                      {Math.floor(sosElapsedSeconds / 60)}m {sosElapsedSeconds % 60}s ago
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-extrabold text-white mt-1">
-                    {SOS_REASON_LABELS[activeIncident.reason]?.label}
-                  </h3>
-                </div>
-              </div>
-
-              <span className="px-2.5 py-1 rounded-xl bg-rose-500/20 text-rose-300   text-[11px] font-bold border border-rose-500/30">
-                {PASSENGER_BAND_LABELS[activeIncident.strandedPassengerBand]?.label}
-              </span>
-            </div>
-
-            <p className="text-xs text-rose-200/90 leading-relaxed">
-              📡 Emergency alert broadcasted. Control tower is sweeping nearby relief buses within 5km radius.
-            </p>
-
-            <div className="pt-1 flex items-center gap-2">
-              <button
-                onClick={handleResolveSos}
-                className="w-full min-h-[54px] py-3 px-4 rounded-xl font-bold text-xs uppercase tracking-wider bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 shadow-lg shadow-rose-950/80 transition-all active:scale-95"
-              >
-                <Check className="w-4 h-4 stroke-[3]" />
-                RELIEF ARRIVED • RESOLVE INCIDENT
-              </button>
-            </div>
-          </div>
+          <ActiveSosCard
+            activeIncident={activeIncident}
+            sosElapsedSeconds={sosElapsedSeconds}
+            onResolveSos={handleResolveSos}
+          />
         )}
 
         {daemonState.isRunning && daemonState.lastError && (
-          <div className="bg-amber-950/70 border border-amber-500/50 rounded-2xl p-3.5 flex items-start gap-2.5 text-amber-200 shadow-lg">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-xs leading-snug">
-              <span className="font-bold text-amber-300 block">Telemetry Delivery Warning</span>
-              <span className="text-amber-100/90">{daemonState.lastError}</span>
-            </div>
-          </div>
+          <ConsoleCard
+            tone="warning"
+            title="Telemetry Delivery Warning"
+            icon={<AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
+          >
+            <p className="text-xs text-amber-100/90 leading-snug">{daemonState.lastError}</p>
+          </ConsoleCard>
         )}
 
-        {/* ======================================================================= */}
-        {/* REFERENCE B: SAMSARA CARD-STACK KIOSK (Modular Fleet Manifest)         */}
-        {/* ======================================================================= */}
+        <ShiftControlCard
+          corridorName={activeCorridor.name}
+          routeNumber={activeCorridor.routeNumber}
+          busNumber={user.busNumber}
+          licensePlate={user.licensePlate}
+          isRunning={daemonState.isRunning}
+          isDelegated={Boolean(user.isDelegated)}
+          isDelegationLocked={Boolean(!user.isDelegated && parentDelegationActive?.activeSession)}
+          shiftDurationFormatted={formatDuration(shiftDurationSeconds)}
+          onToggleTracking={handleToggleTracking}
+          onOpenRouteModal={() => setIsRouteModalOpen(true)}
+          onOpenDelegateModal={() => setIsDelegateModalOpen(true)}
+        />
 
-        {/* CARD 1: COMMAND & SHIFT MANIFEST (The Shift Controller Card) */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-                Vehicle & Shift Manifest
-              </span>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-sm font-black text-white   bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                  {user.licensePlate || user.busNumber || 'UNASSIGNED'}
-                </span>
-                {user.licensePlate && user.busNumber && (
-                  <span className="text-[11px] font-mono text-slate-400">
-                    {user.busNumber}
-                  </span>
-                )}
-              </div>
-            </div>
+        <SosTriggerCard
+          visible={daemonState.isRunning || Boolean(activeIncident)}
+          isHoldingSos={isHoldingSos}
+          sosHoldProgress={sosHoldProgress}
+          hasActiveIncident={Boolean(activeIncident)}
+          onStartHold={startSosHold}
+          onCancelHold={cancelSosHold}
+        />
 
-            <span className={`text-[11px] font-bold px-2.5 py-1 mt-3 rounded-full flex items-center gap-1.5 bg-blue-500/20 text-blue-300 border border-blue-500/30`}>
-              <span className="text-xs font-bold text-sky-400">{activeCorridor.routeNumber}</span>
-            </span>
-          </div>
+        <RouteWindowCard
+          routeManifest={routeManifest}
+          activeStopIndex={activeStopIndex}
+          loadingManifest={loadingManifest}
+        />
 
-          <div className="flex items-center justify-between text-xs">
-            <div>
-              <span className="text-slate-400 text-[11px] block">Assigned Corridor</span>
-              <span className="text-white font-medium text-xs truncate max-w-[220px] block mt-0.5">
-                {activeCorridor.name}
-              </span>
-            </div>
+        <PassengerLoadCard
+          passengerCount={passengerCount}
+          maxCapacity={maxCapacity}
+          onChangeCount={handlePassengerChange}
+        />
 
-            <div className="text-right">
-              <span className="text-slate-400 text-[11px] flex items-center justify-end gap-1">
-                <Clock className="w-3 h-3 text-slate-500" /> Shift Duration
-              </span>
-              <span className="text-white   font-bold text-xs block mt-0.5 tabular-nums">
-                {daemonState.isRunning ? formatDuration(shiftDurationSeconds) : '--:--'}
-              </span>
-            </div>
-          </div>
-
-          <button
-            onClick={handleToggleTracking}
-            disabled={Boolean(!user.isDelegated && parentDelegationActive?.activeSession)}
-            style={{ minHeight: '56px' }}
-            className={`w-full py-3 px-4 rounded-xl font-bold text-md tracking-wider flex items-center justify-center gap-2.5 transition-all transform active:scale-98 shadow-lg ${
-              !user.isDelegated && parentDelegationActive?.activeSession
-                ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                : daemonState.isRunning
-                ? 'bg-rose-600 hover:bg-rose-500 text-white border border-rose-500/40 shadow-rose-950/40 cursor-pointer'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-950/50 cursor-pointer'
-            }`}
-          >
-            {!user.isDelegated && parentDelegationActive?.activeSession ? (
-              <>
-                <Lock className="w-4 h-4" />
-                TELEMETRY PAUSED (DELEGATED)
-              </>
-            ) : daemonState.isRunning ? (
-              <>
-                <Square className="w-4 h-4 fill-current" />
-                END SHIFT (OFFLINE)
-              </>
-            ) : (
-              <>
-                <Play className="w-4 h-4 fill-current ml-0.5" />
-                START SHIFT (ONLINE)
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* EMERGENCY BREAKDOWN DISPATCH (Placed after Card 1 - Smooth Slide-in on Shift Start) */}
-        <div
-          className={`transition-all duration-500 ease-in-out overflow-hidden ${daemonState.isRunning || activeIncident
-              ? 'max-h-96 opacity-100 transform mb-4 translate-y-0 my-0'
-              : 'max-h-0 opacity-0 transform -translate-y-2 pointer-events-none'
-            }`}
-        >
-          <div className="bg-slate-900/90 border-2 border-rose-500/50 rounded-2xl p-4 sm:p-5 space-y-3 relative overflow-hidden shadow-xl shadow-rose-950/20">
-            <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
-                Active Transit Safety Safeguard
-              </span>
-              <span className="text-[10px] text-slate-400  ">2s Accidental Guard</span>
-            </div>
-
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-extrabold text-white">Broadcast Emergency SOS</h3>
-                <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                  {isHoldingSos ? (
-                    <span className="text-rose-400 font-bold animate-pulse">
-                      Hold firmly... {((2000 - (sosHoldProgress / 100) * 2000) / 1000).toFixed(1)}s
-                    </span>
-                  ) : activeIncident ? (
-                    <span className="text-rose-400 font-semibold">Incident broadcast active</span>
-                  ) : (
-                    <span>Hold 2 seconds to initiate relief bus dispatch</span>
-                  )}
-                </p>
-              </div>
-
-              <div className="relative w-20 h-20 flex items-center justify-center shrink-0 select-none touch-none">
-                <svg className="w-20 h-20 -rotate-90 transform" viewBox="0 0 100 100">
-                  <circle cx="50" cy="50" r={RADIUS} className="stroke-slate-800/80" strokeWidth="6" fill="transparent" />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r={RADIUS}
-                    className="stroke-rose-500 transition-all duration-75 ease-linear"
-                    strokeWidth="6"
-                    strokeDasharray={CIRCUMFERENCE}
-                    strokeDashoffset={strokeDashoffset}
-                    strokeLinecap="round"
-                    fill="transparent"
-                  />
-                </svg>
-
-                <button
-                  type="button"
-                  onPointerDown={startSosHold}
-                  onPointerUp={cancelSosHold}
-                  onPointerLeave={cancelSosHold}
-                  onPointerCancel={cancelSosHold}
-                  disabled={Boolean(activeIncident)}
-                  className={`absolute w-14 h-14 rounded-full flex flex-col items-center justify-center transition-all transform active:scale-95 shadow-md ${activeIncident
-                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                      : isHoldingSos
-                        ? 'bg-rose-500 text-white scale-105 shadow-rose-600/80'
-                        : 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-900/60'
-                    }`}
-                  style={{ minWidth: '56px', minHeight: '56px' }}
-                  aria-label="Hold 2 seconds to trigger SOS Breakdown"
-                >
-                  <AlertOctagon className={`w-6 h-6 ${isHoldingSos ? 'animate-bounce' : ''}`} />
-                  <span className="text-[9px] font-black tracking-wider uppercase mt-0.5">
-                    {isHoldingSos ? `${sosHoldProgress}%` : 'SOS'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* CARD 2: DYNAMIC ROUTE MANIFEST & STOP SEQUENCE (APSRTC 3-Stop Sliding Window) */}
-        {(() => {
-          const totalStops = routeManifest?.stops.length || 0;
-          const stops = routeManifest?.stops || [];
-
-          interface DisplayRow {
-            stopId: string;
-            name: string;
-            code: string;
-            stopOrder: number;
-            hasBus: boolean;
-            isPassed: boolean;
-            isTerminus: boolean;
-            statusText: string;
-          }
-
-          const displayRows: DisplayRow[] = [];
-
-          if (stops.length > 0) {
-            if (activeStopIndex === 0) {
-              displayRows.push({
-                stopId: stops[0]!.stopId,
-                name: stops[0]!.name,
-                code: stops[0]!.code,
-                stopOrder: 1,
-                hasBus: true,
-                isPassed: false,
-                isTerminus: false,
-                statusText: 'Origin Terminal • Current Stop',
-              });
-              if (stops.length > 1) {
-                displayRows.push({
-                  stopId: stops[1]!.stopId,
-                  name: stops[1]!.name,
-                  code: stops[1]!.code,
-                  stopOrder: 2,
-                  hasBus: false,
-                  isPassed: false,
-                  isTerminus: stops.length === 2,
-                  statusText: `+${stops[1]!.estimatedMinutesFromStart}m Scheduled`,
-                });
-              }
-              if (stops.length > 2) {
-                displayRows.push({
-                  stopId: stops[2]!.stopId,
-                  name: stops[2]!.name,
-                  code: stops[2]!.code,
-                  stopOrder: 3,
-                  hasBus: false,
-                  isPassed: false,
-                  isTerminus: stops.length === 3,
-                  statusText: `+${stops[2]!.estimatedMinutesFromStart}m Scheduled`,
-                });
-              }
-            } else if (activeStopIndex >= totalStops - 1) {
-              if (totalStops > 2) {
-                const p2 = stops[totalStops - 3]!;
-                displayRows.push({
-                  stopId: p2.stopId,
-                  name: p2.name,
-                  code: p2.code,
-                  stopOrder: p2.stopOrder,
-                  hasBus: false,
-                  isPassed: true,
-                  isTerminus: false,
-                  statusText: 'Departed',
-                });
-              }
-              if (totalStops > 1) {
-                const p1 = stops[totalStops - 2]!;
-                displayRows.push({
-                  stopId: p1.stopId,
-                  name: p1.name,
-                  code: p1.code,
-                  stopOrder: p1.stopOrder,
-                  hasBus: false,
-                  isPassed: true,
-                  isTerminus: false,
-                  statusText: 'Departed',
-                });
-              }
-              const cur = stops[totalStops - 1]!;
-              displayRows.push({
-                stopId: cur.stopId,
-                name: cur.name,
-                code: cur.code,
-                stopOrder: cur.stopOrder,
-                hasBus: true,
-                isPassed: false,
-                isTerminus: true,
-                statusText: 'Route Terminus • Destination Reached',
-              });
-            } else {
-              const prev = stops[activeStopIndex - 1]!;
-              const cur = stops[activeStopIndex]!;
-              const next = stops[activeStopIndex + 1]!;
-
-              displayRows.push({
-                stopId: prev.stopId,
-                name: prev.name,
-                code: prev.code,
-                stopOrder: prev.stopOrder,
-                hasBus: false,
-                isPassed: true,
-                isTerminus: false,
-                statusText: 'Departed',
-              });
-              displayRows.push({
-                stopId: cur.stopId,
-                name: cur.name,
-                code: cur.code,
-                stopOrder: cur.stopOrder,
-                hasBus: true,
-                isPassed: false,
-                isTerminus: false,
-                statusText: `Active Geofenced Target • ~${cur.geofenceRadiusMeters}m Zone`,
-              });
-              displayRows.push({
-                stopId: next.stopId,
-                name: next.name,
-                code: next.code,
-                stopOrder: next.stopOrder,
-                hasBus: false,
-                isPassed: false,
-                isTerminus: activeStopIndex + 1 === totalStops - 1,
-                statusText: `+${next.estimatedMinutesFromStart}m Scheduled`,
-              });
-            }
-          }
-
-          return (
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-sky-400" />
-                  Route Manifest (3-Stop Window)
-                </span>
-                <span className="text-[10px] font-bold text-blue-300 bg-blue-500/15 px-2 py-0.5 rounded border border-blue-500/30">
-                  Stop {activeStopIndex + 1} of {totalStops}
-                </span>
-              </div>
-
-              <div className="relative space-y-3 text-xs">
-                {loadingManifest && !routeManifest ? (
-                  <div className="space-y-2.5 py-2 animate-pulse" role="status" aria-label="Loading corridor stops">
-                    {[1, 2, 3].map((row) => (
-                      <div key={row} className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                        <div className="w-6 h-6 rounded-full bg-slate-800 shrink-0" />
-                        <div className="flex-1 space-y-1.5">
-                          <div className="h-3 w-36 rounded bg-slate-800" />
-                          <div className="h-2.5 w-24 rounded bg-slate-800/70" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <>
-                {displayRows.length > 1 && (
-                  <div className="absolute left-[18px] top-[20px] bottom-[20px] w-[2px] bg-slate-800 rounded-full z-0" />
-                )}
-
-                {displayRows.map((row) => (
-                  <div
-                    key={row.stopId}
-                    className={`flex items-center gap-3 p-3 rounded-xl border relative z-10 transition-all ${
-                      row.hasBus
-                        ? 'bg-slate-950/95 border-blue-500/60 shadow-lg shadow-blue-950/30'
-                        : row.isPassed
-                        ? 'bg-slate-950/40 border-slate-800/60 text-slate-400'
-                        : 'bg-slate-950/30 border-slate-800/40 text-slate-400 opacity-70'
-                    }`}
-                  >
-                    <div className="w-6 h-6 flex items-center justify-center shrink-0">
-                      {row.hasBus ? (
-                        <div
-                          className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/50 border border-slate-950 scale-105"
-                          title="Bus Current Position"
-                        >
-                          <Bus className="w-3.5 h-3.5 fill-current" />
-                        </div>
-                      ) : row.isPassed ? (
-                        <div className="w-5 h-5 rounded-full bg-slate-800 flex items-center justify-center text-blue-400 border border-slate-700">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </div>
-                      ) : row.isTerminus ? (
-                        <div className="w-5 h-5 rounded-full border border-amber-500/50 bg-amber-500/10 flex items-center justify-center text-amber-400">
-                          <Flag className="w-2.5 h-2.5" />
-                        </div>
-                      ) : (
-                        <div className="w-5 h-5 rounded-full border border-slate-700 bg-slate-900 flex items-center justify-center text-[10px] text-slate-400 font-mono">
-                          {row.stopOrder}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`truncate text-xs ${
-                            row.hasBus
-                              ? 'font-extrabold text-white text-sm'
-                              : row.isPassed
-                              ? 'font-semibold text-slate-400 line-through'
-                              : 'font-medium text-slate-300'
-                          }`}
-                        >
-                          {row.name}
-                        </span>
-                      </div>
-                      <span className="text-[9px] text-slate-400 block mt-0.5">
-                        {row.code} • {row.statusText}
-                      </span>
-                    </div>
-
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded font-bold shrink-0 tabular-nums ${
-                        row.hasBus
-                          ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                          : row.isPassed
-                          ? 'bg-slate-900 text-slate-500'
-                          : 'bg-slate-900 text-slate-400 border border-slate-800'
-                      }`}
-                    >
-                      {row.hasBus ? 'Active Target' : row.isPassed ? 'Departed' : `Stop #${row.stopOrder}`}
-                    </span>
-                  </div>
-                ))}
-                  </>
-                )}
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* CARD 3: PASSENGER LOAD MANAGEMENT (Large Tactile Stepper) */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-sky-400" />
-              Passenger Load Management
-            </span>
-            <span className={`text-xs font-bold px-2 py-0.5 rounded border tabular-nums ${passengerCount / maxCapacity > 0.85
-              ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-              : passengerCount / maxCapacity > 0.65
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-              }`}>
-              {Math.round((passengerCount / maxCapacity) * 100)}% Capacity
-            </span>
-          </div>
-
-          {/* Segmented Capacity Progress Bar */}
-          <div className="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800 flex">
-            <div
-              className={`h-full transition-all duration-300 ${passengerCount / maxCapacity > 0.85 ? 'bg-rose-500' : passengerCount / maxCapacity > 0.65 ? 'bg-amber-500' : 'bg-blue-500'
-                }`}
-              style={{ width: `${Math.min(100, Math.round((passengerCount / maxCapacity) * 100))}%` }}
-            ></div>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <button
-              onClick={() => handlePassengerChange(-1)}
-              style={{ width: '72px', height: '72px' }}
-              className="rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-2xl flex items-center justify-center active:scale-90 border border-slate-700 shadow-md transition-transform cursor-pointer"
-              aria-label="Decrease passenger count"
-            >
-              -
-            </button>
-
-            <div className="text-center">
-              <span className="text-3xl font-black text-white tabular-nums">{passengerCount}</span>
-              <span className="text-xs text-slate-400 font-medium block">/ {maxCapacity} Seats</span>
-            </div>
-
-            <button
-              onClick={() => handlePassengerChange(1)}
-              style={{ width: '72px', height: '72px' }}
-              className="rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-2xl flex items-center justify-center active:scale-90 shadow-lg shadow-blue-950/40 transition-transform cursor-pointer"
-              aria-label="Increase passenger count"
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        {/* CARD 4: VEHICLE TELEMATICS & DIAGNOSTICS (2x2 Grid) */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Gauge className="w-3.5 h-3.5 text-sky-400" />
-              In-Cab Telematics & System Health
-            </span>
-            <span className="text-[10px]   text-slate-400">5s Live Cycle</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            {/* Speedometer */}
-            <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">Vehicle Speed</span>
-              <div className="flex items-baseline gap-1 mt-0.5">
-                <span className="text-2xl font-black text-white tabular-nums">{daemonState.currentSpeed}</span>
-                <span className="text-[10px] font-bold text-sky-400">km/h</span>
-              </div>
-              <span className="text-[10px] text-slate-400   block mt-0.5 truncate">{daemonState.currentHeading}° Heading</span>
-            </div>
-
-            {/* Pings & Buffer */}
-            <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">Telemetry Pings</span>
-              <div className="flex items-baseline gap-1 mt-0.5">
-                <span className="text-2xl font-black text-white tabular-nums">{daemonState.totalPingsEmitted}</span>
-                <span className="text-[10px] font-bold text-slate-400">sent</span>
-              </div>
-              <span className={`text-[10px]   block mt-0.5 ${daemonState.bufferedPingsCount > 0 ? 'text-amber-400' : 'text-slate-400'}`}>
-                Buffer: {daemonState.bufferedPingsCount}/20
-              </span>
-            </div>
-
-            {/* Battery Shield */}
-            <div className="col-span-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <BatteryCharging className="w-4 h-4 text-sky-400" />
-                <div>
-                  <span className="text-xs font-bold text-white block">Android Battery Doze Shield</span>
-                  <span className="text-[10px] text-slate-400 block">{batteryStatus}</span>
-                </div>
-              </div>
-              <button
-                onClick={handleRequestExemption}
-                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-sky-300 hover:text-sky-200 bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                Re-check
-              </button>
-            </div>
-          </div>
-        </div>
+        <TelematicsCard
+          currentSpeed={daemonState.currentSpeed}
+          currentHeading={daemonState.currentHeading}
+          totalPingsEmitted={daemonState.totalPingsEmitted}
+          bufferedPingsCount={daemonState.bufferedPingsCount}
+          batteryStatus={batteryStatus}
+          onRequestExemption={handleRequestExemption}
+        />
       </main>
       {/* ----------------------------------------------------------------------- */}
       {/* 1-TAP SOS BREAKDOWN CONFIRMATION MODAL (Sprint 9 Task 3)               */}
