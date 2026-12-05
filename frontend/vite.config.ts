@@ -9,7 +9,8 @@ const apiProxy: Record<string, string | ProxyOptions> = {
     timeout: 0,
     proxyTimeout: 0,
     configure: (proxy) => {
-      proxy.on('proxyReq', (_proxyReq, req) => {
+      proxy.on('proxyReq', (proxyReq, req) => {
+        proxyReq.removeHeader('accept-encoding');
         req.socket?.setTimeout(0);
         req.socket?.setNoDelay(true);
       });
