@@ -258,6 +258,22 @@ export class SSEHub {
   }
 
   /**
+   * Returns the current in-memory GeoJSON FeatureCollection snapshot (zero DB reads)
+   */
+  public getFeatureCollection(routeId?: string): GeoJSONFeatureCollection {
+    const now = Date.now();
+    const { allFeatures, routeFeatureMap } = this.buildSnapshots(now);
+    let features = allFeatures;
+    if (routeId) {
+      features = routeFeatureMap.get(routeId) ?? [];
+    }
+    return {
+      type: 'FeatureCollection',
+      features,
+    };
+  }
+
+  /**
    * Registers a new SSE client connection and immediately flushes current active fleet snapshot
    */
   public addClient(client: SSEClient) {
