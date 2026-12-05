@@ -34,8 +34,8 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
     });
     res.flushHeaders?.();
 
-    // Send initial heartbeat frame to establish pipe
-    res.write(': heartbeat\n\n');
+    // Send initial heartbeat + 2KB comment padding so tunnel/carrier proxies flush immediately
+    res.write(`: heartbeat\n: ${' '.repeat(2048)}\n\n`);
 
     // Register client connection with SSE Hub
     sseHub.addClient({
@@ -51,6 +51,15 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
 
     // Hi-jack Fastify default reply handling to maintain open HTTP/2 stream
     return reply.hijack();
+  });
+
+  /**
+   * GET /api/v1/telemetry/snapshot
+   * Fast in-memory GeoJSON snapshot fallback for mobile networks/tunnels that buffer SSE
+   */
+  fastify.get<{ Querystring: StreamQueryParams }>('/snapshot', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store, no-cache');
+    return reply.code(200).send(sseHub.getFeatureCollection(request.query.routeId));
   });
 
   /**
