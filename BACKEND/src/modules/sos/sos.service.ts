@@ -252,10 +252,14 @@ export async function triggerSosIncident(
  */
 export async function getActiveSosIncidents(): Promise<SosIncidentResponse[]> {
   try {
+    const activeCutoff = new Date(Date.now() - 12 * 60 * 60 * 1000);
     const incidents = await prisma.sosIncident.findMany({
       where: {
         status: {
           in: [SosIncidentStatus.OPEN, SosIncidentStatus.ACKNOWLEDGED, SosIncidentStatus.DISPATCHED],
+        },
+        createdAt: {
+          gte: activeCutoff,
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -405,29 +409,47 @@ export async function resolveSosIncident(
     const incident = await prisma.sosIncident.findUnique({ where: { id: incidentId } });
     if (!incident) return null;
 
+    const now = new Date();
     const updated = await prisma.$transaction(async (tx) => {
-      // Reset bus status back to ACTIVE or MAINTENANCE
+      // Reset bus status back to ACTIVE
       await tx.bus.update({
         where: { id: incident.busId },
         data: { status: BusStatus.ACTIVE },
+      });
+
+      // Resolve any other open/pending incidents for the same bus so stale duplicates don't resurface
+      await tx.sosIncident.updateMany({
+        where: {
+          busId: incident.busId,
+          id: { not: incidentId },
+          status: {
+            in: [SosIncidentStatus.OPEN, SosIncidentStatus.ACKNOWLEDGED, SosIncidentStatus.DISPATCHED],
+          },
+        },
+        data: {
+          status: SosIncidentStatus.RESOLVED,
+          resolvedAt: now,
+        },
       });
 
       return tx.sosIncident.update({
         where: { id: incidentId },
         data: {
           status: SosIncidentStatus.RESOLVED,
-          resolvedAt: new Date(),
+          resolvedAt: now,
           notes: resolutionNotes ? `${incident.notes || ''} | Resolved: ${resolutionNotes}` : incident.notes,
         },
       });
     });
 
     // Reset Redis status hash
-    await redis.hset(`bus:${incident.busId}:state`, {
-      status: 'ACTIVE',
-      emergencyReason: '',
-      emergencyBand: '',
-    });
+    if (redis.status === 'ready' || redis.status === 'connect') {
+      await redis.hset(`bus:${incident.busId}:state`, {
+        status: 'ACTIVE',
+        emergencyReason: '',
+        emergencyBand: '',
+      });
+    }
 
     return {
       incidentId: updated.id,
