@@ -8,9 +8,7 @@ import {
   Mail,
   KeyRound,
   UserCheck,
-  ShieldAlert,
   AlertOctagon,
-  X,
   Check,
 } from 'lucide-react';
 import { requestBatteryExemption } from './services/batteryOptimization';
@@ -24,7 +22,7 @@ import { ShiftControlCard } from './components/console/ShiftControlCard';
 import { RouteWindowCard } from './components/console/RouteWindowCard';
 import { PassengerLoadCard } from './components/console/PassengerLoadCard';
 import { TelematicsCard } from './components/console/TelematicsCard';
-import { ActiveSosCard, SosTriggerCard } from './components/console/SosCard';
+import { ActiveSosCard, SosConfirmModal, SosTriggerCard } from './components/console/SosCard';
 import { RouteManifest } from './types/route';
 import { ENDPOINTS } from './config/api';
 import {
@@ -32,8 +30,6 @@ import {
   PassengerBand,
   SosReason,
   SosIncidentRecord,
-  PASSENGER_BAND_LABELS,
-  SOS_REASON_LABELS,
   getBandForPassengerCount,
 } from './services/sos';
 
@@ -1024,146 +1020,19 @@ export const App: React.FC = () => {
       {/* ----------------------------------------------------------------------- */}
       {/* 1-TAP SOS BREAKDOWN CONFIRMATION MODAL (Sprint 9 Task 3)               */}
       {/* ----------------------------------------------------------------------- */}
-      {isSosModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto"
-          style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 0.75rem) + 0.5rem)' }}
-        >
-          <div className="w-full max-w-md bg-slate-900 border-2 border-rose-500/70 rounded-3xl p-5 sm:p-6 space-y-5 shadow-2xl shadow-rose-950/80">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-rose-600 text-white">
-                  <AlertOctagon className="w-5 h-5 animate-pulse" />
-                </div>
-                <div>
-                  <h3 className="font-black text-sm text-white uppercase tracking-wider">
-                    Confirm Emergency Breakdown
-                  </h3>
-                  <p className="text-[11px] text-rose-300">Fastify & BullMQ Immediate Relief Sweep</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsSosModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* 1-Tap Passenger Band Selector (4 Buttons) */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-                Stranded Passenger Load (Auto-detected)
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['BAND_A_UNDER_15', 'BAND_B_15_TO_30', 'BAND_C_30_TO_50', 'BAND_D_OVER_50'] as PassengerBand[]).map(
-                  (band) => {
-                    const info = PASSENGER_BAND_LABELS[band];
-                    const isSelected = selectedBand === band;
-                    return (
-                      <button
-                        key={band}
-                        type="button"
-                        onClick={() => setSelectedBand(band)}
-                        style={{ minHeight: '56px' }}
-                        className={`p-3 rounded-2xl text-left border transition-all active:scale-95 ${isSelected
-                          ? 'bg-rose-500/20 border-rose-500 text-white shadow-md shadow-rose-950/50'
-                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                          }`}
-                      >
-                        <span className={`block font-black text-sm ${isSelected ? 'text-rose-300' : 'text-slate-200'}`}>
-                          {info.label}
-                        </span>
-                        <span className="block text-[10px] text-slate-400 truncate mt-0.5">
-                          {info.countDesc}
-                        </span>
-                      </button>
-                    );
-                  }
-                )}
-              </div>
-            </div>
-
-            {/* Breakdown Reason Selector */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-                Primary Incident Cause
-              </label>
-              <div className="grid grid-cols-1 gap-1.5">
-                {(
-                  [
-                    'MECHANICAL_BREAKDOWN',
-                    'ACCIDENT',
-                    'MEDICAL_EMERGENCY',
-                    'ROAD_BLOCKED',
-                    'OTHER',
-                  ] as SosReason[]
-                ).map((reason) => {
-                  const info = SOS_REASON_LABELS[reason];
-                  const isSelected = selectedReason === reason;
-                  return (
-                    <button
-                      key={reason}
-                      type="button"
-                      onClick={() => setSelectedReason(reason)}
-                      style={{ minHeight: '48px' }}
-                      className={`px-3.5 py-2.5 rounded-xl text-left border flex items-center justify-between transition-all active:scale-98 ${isSelected
-                        ? 'bg-rose-600/30 border-rose-500 text-white'
-                        : 'bg-slate-950/50 border-slate-800 text-slate-400 hover:border-slate-700'
-                        }`}
-                    >
-                      <div>
-                        <span className={`block font-bold text-xs ${isSelected ? 'text-rose-200' : 'text-slate-300'}`}>
-                          {info.label}
-                        </span>
-                        <span className="block text-[10px] text-slate-500">{info.description}</span>
-                      </div>
-                      {isSelected && <Check className="w-4 h-4 text-rose-400 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Optional Notes */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">
-                Field Notes (Optional)
-              </label>
-              <input
-                type="text"
-                value={sosNotes}
-                onChange={(e) => setSosNotes(e.target.value)}
-                placeholder="e.g. Near Anandapuram junction, radiator blown"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-rose-500"
-              />
-            </div>
-
-            {/* Modal Actions (Primary Red Button Meets 72px touch target) */}
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={handleConfirmSosTrigger}
-                disabled={isSubmittingSos}
-                style={{ minHeight: '72px' }}
-                className="w-full py-4 px-6 rounded-2xl font-black text-sm tracking-wider uppercase bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 shadow-xl shadow-rose-950/80 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-              >
-                <ShieldAlert className="w-6 h-6 stroke-[2.5]" />
-                {isSubmittingSos ? 'Broadcasting Emergency...' : 'EMIT EMERGENCY SOS BROADCAST'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsSosModalOpen(false)}
-                className="w-full py-3 rounded-xl text-xs font-bold text-slate-400 hover:text-slate-200 transition-colors"
-              >
-                CANCEL / FALSE ALARM
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SosConfirmModal
+        isOpen={isSosModalOpen}
+        isFullscreen={isFullscreen}
+        selectedBand={selectedBand}
+        selectedReason={selectedReason}
+        sosNotes={sosNotes}
+        isSubmittingSos={isSubmittingSos}
+        onSelectBand={setSelectedBand}
+        onSelectReason={setSelectedReason}
+        onChangeNotes={setSosNotes}
+        onConfirm={handleConfirmSosTrigger}
+        onClose={() => setIsSosModalOpen(false)}
+      />
 
       {/* Ephemeral Delegation QR Modal */}
       {session && !session.user.isDelegated && (
