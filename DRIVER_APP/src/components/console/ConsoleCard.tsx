@@ -41,7 +41,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
       className={`rounded-2xl p-5 sm:p-6 space-y-4 ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       {(title || headerRight) && (
-        <div className="space-y-3">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-3 px-0.5">
             {title && (
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2 min-w-0">
@@ -51,7 +51,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
             )}
             {headerRight && <div className="shrink-0">{headerRight}</div>}
           </div>
-          <div className={`h-px w-full bg-gradient-to-r from-transparent ${DIVIDER_CLASSES[tone]} to-transparent`} />
+          <div className={`h-0.5 w-full bg-gradient-to-r from-transparent ${DIVIDER_CLASSES[tone]} to-transparent`} />
         </div>
       )}
       {children}
