@@ -1,9 +1,11 @@
 import React from 'react';
-import { AlertOctagon, Check, ShieldAlert } from 'lucide-react';
+import { AlertOctagon, Check, ShieldAlert, X } from 'lucide-react';
 import {
+  PassengerBand,
   PASSENGER_BAND_LABELS,
   SOS_REASON_LABELS,
   SosIncidentRecord,
+  SosReason,
 } from '../../services/sos';
 import { ConsoleCard } from './ConsoleCard';
 
@@ -153,6 +155,204 @@ export const SosTriggerCard: React.FC<SosTriggerCardProps> = ({
           </div>
         </div>
       </ConsoleCard>
+    </div>
+  );
+};
+
+export interface SosConfirmModalProps {
+  isOpen: boolean;
+  isFullscreen: boolean;
+  selectedBand: PassengerBand;
+  selectedReason: SosReason;
+  sosNotes: string;
+  isSubmittingSos: boolean;
+  onSelectBand: (band: PassengerBand) => void;
+  onSelectReason: (reason: SosReason) => void;
+  onChangeNotes: (notes: string) => void;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+const PASSENGER_BANDS: PassengerBand[] = [
+  'BAND_A_UNDER_15',
+  'BAND_B_15_TO_30',
+  'BAND_C_30_TO_50',
+  'BAND_D_OVER_50',
+];
+
+const SOS_REASONS: SosReason[] = [
+  'MECHANICAL_BREAKDOWN',
+  'ACCIDENT',
+  'MEDICAL_EMERGENCY',
+  'ROAD_BLOCKED',
+  'OTHER',
+];
+
+/**
+ * Viewport-bounded SOS breakdown confirmation modal with fixed header/footer
+ * and internal scroll body so it fits cleanly in both regular and fullscreen mobile views.
+ */
+export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
+  isOpen,
+  isFullscreen,
+  selectedBand,
+  selectedReason,
+  sosNotes,
+  isSubmittingSos,
+  onSelectBand,
+  onSelectReason,
+  onChangeNotes,
+  onConfirm,
+  onClose,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 h-dvh w-full flex items-center justify-center bg-slate-950/85 backdrop-blur-md"
+      style={{
+        paddingTop: isFullscreen
+          ? 'calc(max(env(safe-area-inset-top, 0px), 1rem) + 0.5rem)'
+          : 'max(env(safe-area-inset-top, 0px), 0.75rem)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)',
+        paddingLeft: 'max(env(safe-area-inset-left, 0px), 0.75rem)',
+        paddingRight: 'max(env(safe-area-inset-right, 0px), 0.75rem)',
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sos-modal-title"
+    >
+      <div className="w-full max-w-md max-h-full flex flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a1216] via-[#131018] to-[#0d1118] border border-rose-500/35 shadow-2xl">
+        {/* Pinned Header */}
+        <div className="shrink-0 px-4 sm:px-5 pt-4 pb-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-rose-600 text-white shrink-0">
+              <AlertOctagon className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3
+                id="sos-modal-title"
+                className="font-bold text-xs sm:text-sm text-white uppercase tracking-wider truncate"
+              >
+                Confirm Emergency Breakdown
+              </h3>
+              <p className="text-[11px] text-rose-300/90 truncate">Immediate Relief Fleet Dispatch</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 rounded-lg text-slate-400 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            aria-label="Close SOS modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="shrink-0 h-px w-full bg-gradient-to-r from-transparent via-rose-400/25 to-transparent" />
+
+        {/* Scrollable Middle Form */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-4">
+          <div className="space-y-2">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              Stranded Passenger Load
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {PASSENGER_BANDS.map((band) => {
+                const info = PASSENGER_BAND_LABELS[band];
+                const isSelected = selectedBand === band;
+                return (
+                  <button
+                    key={band}
+                    type="button"
+                    onClick={() => onSelectBand(band)}
+                    className={`min-h-[48px] p-2.5 rounded-xl text-left border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-rose-500/20 border-rose-500/70 text-white'
+                        : 'bg-slate-950/60 border-white/[0.06] text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <span className={`block font-bold text-xs sm:text-sm ${isSelected ? 'text-rose-200' : 'text-slate-200'}`}>
+                      {info.label}
+                    </span>
+                    <span className="block text-[10px] text-slate-400 truncate mt-0.5">
+                      {info.countDesc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              Primary Incident Cause
+            </label>
+            <div className="grid grid-cols-1 gap-1.5">
+              {SOS_REASONS.map((reason) => {
+                const info = SOS_REASON_LABELS[reason];
+                const isSelected = selectedReason === reason;
+                return (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => onSelectReason(reason)}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-left border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-rose-600/25 border-rose-500/70 text-white'
+                        : 'bg-slate-950/50 border-white/[0.06] text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className={`block font-semibold text-xs truncate ${isSelected ? 'text-rose-200' : 'text-slate-300'}`}>
+                        {info.label}
+                      </span>
+                      <span className="block text-[10px] text-slate-500 truncate">{info.description}</span>
+                    </div>
+                    {isSelected && <Check className="w-4 h-4 text-rose-400 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              Field Notes (Optional)
+            </label>
+            <input
+              type="text"
+              value={sosNotes}
+              onChange={(e) => onChangeNotes(e.target.value)}
+              placeholder="e.g. Near Anandapuram junction, radiator issue"
+              className="w-full bg-slate-950/90 border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-rose-500"
+            />
+          </div>
+        </div>
+
+        {/* Pinned Footer Actions */}
+        <div className="shrink-0 h-px w-full bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
+        <div className="shrink-0 px-4 sm:px-5 py-3 space-y-1.5 bg-[#0d1118]/90">
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isSubmittingSos}
+            className="w-full min-h-[52px] sm:min-h-[60px] py-3 px-4 rounded-xl font-bold text-xs sm:text-sm tracking-wider uppercase bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 border border-rose-400/40 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <ShieldAlert className="w-5 h-5 shrink-0" />
+            <span className="truncate">
+              {isSubmittingSos ? 'Broadcasting Emergency...' : 'Emit Emergency SOS Broadcast'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+          >
+            Cancel / False Alarm
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
