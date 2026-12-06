@@ -126,16 +126,24 @@
 }
 
 @layer base {
+  html,
   body {
     font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
     background-color: var(--b1);
     color: var(--bc);
     -webkit-font-smoothing: antialiased;
   }
 
-  .font-sans,
+  .font-sans {
+    font-family: var(--font-sans);
+  }
+
   .font-mono {
     font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
   }
 }
 
