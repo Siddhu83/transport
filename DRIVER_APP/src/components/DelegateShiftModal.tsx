@@ -265,14 +265,18 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
           ) : ticket ? (
             /* STATE 2: Ticket Generated & Pending Scan */
             <div className="space-y-4 text-center">
-              <div className="p-4 rounded-3xl bg-slate-950/70 border border-slate-800 flex flex-col items-center justify-center shadow-inner">
-                {/* Aesthetic Rounded Dots QR Code */}
+              <div className="p-4 rounded-3xl bg-[#090d14] border border-slate-800/80 flex flex-col items-center justify-center shadow-inner">
+                {/* Spaced Instagram-style Dot QR Code matching Aviation/Transit theme */}
                 <AestheticQRCode
                   ref={qrRef}
                   data={claimDeepLink}
-                  size={200}
-                  dotsColor="#0284c7"
-                  cornersColor="#7819fcff"
+                  size={232}
+                  dotScale={0.66}
+                  dotsColor="#f8fafc"
+                  dotsGradientEnd="#3b82f6"
+                  cornersColor="#f59e0b"
+                  cornerDotColor="#fbbf24"
+                  backgroundColor="#090d14"
                 />
 
                 {/* Expiry Countdown */}
