@@ -4,6 +4,8 @@
  * Features Web Worker Timer, Screen Wake Lock API, Passenger Count Sync, and Off-Duty Cleanup.
  */
 
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { TelemetryBuffer, TelemetryPingData } from './telemetryBuffer.js';
 import { ENDPOINTS } from '../config/api.js';
 import { backgroundTimer } from './timerWorker.js';
@@ -95,6 +97,7 @@ export class ForegroundTrackingDaemon {
   private lastLng: number | null = null;
   private lastGpsFixAt = 0;
   private watchId: number | null = null;
+  private capacitorWatchId: string | null = null;
   private currentSpeed = 0;
   private currentHeading = 0;
   private currentPassengerCount = 38;
@@ -120,12 +123,7 @@ export class ForegroundTrackingDaemon {
       document.addEventListener('visibilitychange', async () => {
         this.isTabBackgrounded = document.visibilityState === 'hidden';
         if (document.visibilityState === 'visible' && this.isRunning) {
-          await this.requestScreenWakeLock();
-          this.startGpsWatch();
-          if (!this.telemetryBuffer.isEmpty() && navigator.onLine) {
-            await this.flushBufferedPings();
-          }
-          await this.pollAndEmitLocation();
+          await this.flushAndSyncNow();
         }
       });
     }
@@ -187,8 +185,15 @@ export class ForegroundTrackingDaemon {
     // Re-acquire Screen Wake Lock to prevent display sleep while tab is open
     await this.requestScreenWakeLock();
 
-    // Keep continuous GPS watch warm so 5s ticks avoid cold GPS timeout gaps
+    // Ensure native location permissions and continuous GPS watch are active
     if (!config.forceSimulatedGps) {
+      if (Capacitor.isNativePlatform()) {
+        try {
+          await Geolocation.requestPermissions();
+        } catch (err) {
+          console.warn('Capacitor location permission prompt skipped/failed:', err);
+        }
+      }
       this.startGpsWatch();
     }
 
@@ -259,20 +264,67 @@ export class ForegroundTrackingDaemon {
     this.locationProvider = enabled ? 'SIMULATED_ROUTE' : 'HARDWARE_GPS';
   }
 
+  private recordGpsFix(coords: {
+    latitude: number;
+    longitude: number;
+    speed: number | null;
+    heading: number | null;
+  }): void {
+    this.locationProvider = 'HARDWARE_GPS';
+    this.lastLat = Number(coords.latitude.toFixed(6));
+    this.lastLng = Number(coords.longitude.toFixed(6));
+    this.lastGpsFixAt = Date.now();
+    this.currentSpeed = normalizeSpeedKmH(coords.speed);
+    this.currentHeading = normalizeHeadingDeg(coords.heading);
+  }
+
+  public async flushAndSyncNow(): Promise<void> {
+    if (!this.isRunning) return;
+    await this.requestScreenWakeLock();
+    this.startGpsWatch();
+    if (!this.telemetryBuffer.isEmpty() && navigator.onLine) {
+      await this.flushBufferedPings();
+    }
+    await this.pollAndEmitLocation();
+  }
+
   private startGpsWatch(): void {
+    if (this.locationProvider === 'SIMULATED_ROUTE' || this.locationProvider === 'INSECURE_ORIGIN_SIMULATED') return;
+
+    if (Capacitor.isNativePlatform()) {
+      if (this.capacitorWatchId !== null) return;
+      Geolocation.watchPosition(
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
+        (position, err) => {
+          if (err) {
+            if (err.message?.toLowerCase().includes('denied')) {
+              this.lastError = 'Location permission denied. Allow location access in Android App Settings.';
+            }
+            return;
+          }
+          if (position) {
+            this.recordGpsFix(position.coords);
+          }
+        }
+      )
+        .then((id) => {
+          if (this.isRunning) {
+            this.capacitorWatchId = id;
+          } else {
+            Geolocation.clearWatch({ id }).catch(() => {});
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
     if (this.watchId !== null) return;
-    if (this.locationProvider === 'SIMULATED_ROUTE' || this.locationProvider === 'INSECURE_ORIGIN_SIMULATED') return;
 
     try {
       this.watchId = navigator.geolocation.watchPosition(
         (position) => {
-          this.locationProvider = 'HARDWARE_GPS';
-          this.lastLat = Number(position.coords.latitude.toFixed(6));
-          this.lastLng = Number(position.coords.longitude.toFixed(6));
-          this.lastGpsFixAt = Date.now();
-          this.currentSpeed = normalizeSpeedKmH(position.coords.speed);
-          this.currentHeading = normalizeHeadingDeg(position.coords.heading);
+          this.recordGpsFix(position.coords);
         },
         (err) => {
           if (err.message.includes('secure origins') || err.message.includes('Only secure origins')) {
@@ -289,6 +341,11 @@ export class ForegroundTrackingDaemon {
   }
 
   private stopGpsWatch(): void {
+    if (this.capacitorWatchId !== null) {
+      const id = this.capacitorWatchId;
+      this.capacitorWatchId = null;
+      Geolocation.clearWatch({ id }).catch(() => {});
+    }
     if (this.watchId !== null && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       try {
         navigator.geolocation.clearWatch(this.watchId);
@@ -352,22 +409,48 @@ export class ForegroundTrackingDaemon {
       return;
     }
 
-    // Try HTML5 / Native Geolocation API
+    // Try Native Capacitor Geolocation first on mobile builds
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const position = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+          timeout: 4500,
+          maximumAge: 1000,
+        });
+        this.recordGpsFix(position.coords);
+        await this.sendOrBufferPing({
+          busId: this.config.busId,
+          routeId: this.config.routeId,
+          latitude: this.lastLat!,
+          longitude: this.lastLng!,
+          speed: this.currentSpeed,
+          heading: this.currentHeading,
+          passengerCount: this.currentPassengerCount,
+          status: this.isEmergency ? 'SOS' : 'ACTIVE',
+          timestamp: nowIso,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.toLowerCase().includes('denied')) {
+          this.lastError = 'Location permission denied. Enable GPS in Android Settings.';
+        } else if (this.lastLat === null) {
+          this.lastError = 'Waiting for initial GPS fix...';
+        }
+      }
+      return;
+    }
+
+    // Try HTML5 / Browser Geolocation API
     if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         async (position) => {
-          this.locationProvider = 'HARDWARE_GPS';
-          this.lastLat = Number(position.coords.latitude.toFixed(6));
-          this.lastLng = Number(position.coords.longitude.toFixed(6));
-          this.lastGpsFixAt = Date.now();
-          this.currentSpeed = normalizeSpeedKmH(position.coords.speed);
-          this.currentHeading = normalizeHeadingDeg(position.coords.heading);
+          this.recordGpsFix(position.coords);
 
           const ping: TelemetryPingData = {
             busId: this.config!.busId,
             routeId: this.config!.routeId,
-            latitude: this.lastLat,
-            longitude: this.lastLng,
+            latitude: this.lastLat!,
+            longitude: this.lastLng!,
             speed: this.currentSpeed,
             heading: this.currentHeading,
             passengerCount: this.currentPassengerCount,
