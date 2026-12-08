@@ -1,5 +1,5 @@
 import React from 'react';
-import { Maximize2, Minimize2, LogOut } from 'lucide-react';
+import { Maximize2, Minimize2, LogOut, Server } from 'lucide-react';
 
 export interface DriverHeaderProps {
   driverName: string;
@@ -9,6 +9,7 @@ export interface DriverHeaderProps {
   isFullscreen: boolean;
   headerTopPadding: string;
   onToggleFullscreen: () => void;
+  onOpenServerConfig?: () => void;
   onLogout: () => void;
 }
 
@@ -24,6 +25,7 @@ export const DriverHeader: React.FC<DriverHeaderProps> = ({
   isFullscreen,
   headerTopPadding,
   onToggleFullscreen,
+  onOpenServerConfig,
   onLogout,
 }) => {
   return (
@@ -52,6 +54,18 @@ export const DriverHeader: React.FC<DriverHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenServerConfig && (
+            <button
+              type="button"
+              onClick={onOpenServerConfig}
+              className="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              title="Backend Server URL"
+              aria-label="Backend Server URL"
+            >
+              <Server className="w-4 h-4" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleFullscreen}
