@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useRef, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import {
   AlertTriangle,
   Wifi,
@@ -10,12 +12,11 @@ import {
   UserCheck,
   AlertOctagon,
   Check,
+  Server,
 } from 'lucide-react';
 import { requestBatteryExemption } from './services/batteryOptimization';
 import { trackingDaemon, TrackingDaemonState } from './services/trackingDaemon';
 import { AuthService, AuthSession, DelegationActiveStatus } from './services/auth';
-import { DelegateShiftModal } from './components/DelegateShiftModal';
-import { RouteConfigModal } from './components/RouteConfigModal';
 import { ConsoleCard } from './components/console/ConsoleCard';
 import { DriverHeader } from './components/console/DriverHeader';
 import { ShiftControlCard } from './components/console/ShiftControlCard';
@@ -23,8 +24,16 @@ import { RouteWindowCard } from './components/console/RouteWindowCard';
 import { PassengerLoadCard } from './components/console/PassengerLoadCard';
 import { TelematicsCard } from './components/console/TelematicsCard';
 import { ActiveSosCard, SosConfirmModal, SosTriggerCard } from './components/console/SosCard';
+import { ServerConfigModal } from './components/console/ServerConfigModal';
 import { RouteManifest } from './types/route';
-import { ENDPOINTS } from './config/api';
+import { ENDPOINTS, getApiBaseUrl } from './config/api';
+
+const DelegateShiftModal = React.lazy(() =>
+  import('./components/DelegateShiftModal').then((m) => ({ default: m.DelegateShiftModal }))
+);
+const RouteConfigModal = React.lazy(() =>
+  import('./components/RouteConfigModal').then((m) => ({ default: m.RouteConfigModal }))
+);
 import {
   SosService,
   PassengerBand,
@@ -77,6 +86,8 @@ export const App: React.FC = () => {
   // Ephemeral Shift Delegation State (Sprint 17)
   const [isDelegateModalOpen, setIsDelegateModalOpen] = useState<boolean>(false);
   const [isRouteModalOpen, setIsRouteModalOpen] = useState<boolean>(false);
+  const [isServerModalOpen, setIsServerModalOpen] = useState<boolean>(false);
+  const [activeApiUrl, setActiveApiUrl] = useState<string>(() => getApiBaseUrl());
   const [isClaimingTicket, setIsClaimingTicket] = useState<boolean>(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [isShiftReleased, setIsShiftReleased] = useState<boolean>(false);
@@ -139,6 +150,75 @@ export const App: React.FC = () => {
     redeemTicket();
     return () => {
       isMounted = false;
+    };
+  }, []);
+
+  const nativeUiStateRef = useRef({
+    isServerModalOpen,
+    isSosModalOpen,
+    isDelegateModalOpen,
+    isRouteModalOpen,
+    isRunning: daemonState.isRunning,
+  });
+  nativeUiStateRef.current = {
+    isServerModalOpen,
+    isSosModalOpen,
+    isDelegateModalOpen,
+    isRouteModalOpen,
+    isRunning: daemonState.isRunning,
+  };
+
+  // Native Capacitor mobile lifecycle hooks: hardware back button, resume ping flush, and deep-link claims
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const claimFromUrl = async (urlStr: string) => {
+      try {
+        const parsed = new URL(urlStr);
+        const ticketId = parsed.searchParams.get('ticket');
+        if (!ticketId) return;
+        setIsClaimingTicket(true);
+        setClaimError(null);
+        const newSession = await AuthService.claimDelegation(ticketId);
+        setSession(newSession);
+      } catch (err: unknown) {
+        setClaimError(err instanceof Error ? err.message : 'Invalid or expired delegation ticket');
+      } finally {
+        setIsClaimingTicket(false);
+      }
+    };
+
+    const backPromise = CapacitorApp.addListener('backButton', () => {
+      const state = nativeUiStateRef.current;
+      if (state.isServerModalOpen) {
+        setIsServerModalOpen(false);
+      } else if (state.isSosModalOpen) {
+        setIsSosModalOpen(false);
+      } else if (state.isDelegateModalOpen) {
+        setIsDelegateModalOpen(false);
+      } else if (state.isRouteModalOpen) {
+        setIsRouteModalOpen(false);
+      } else if (state.isRunning) {
+        CapacitorApp.minimizeApp().catch(() => {});
+      } else {
+        CapacitorApp.exitApp().catch(() => {});
+      }
+    });
+
+    const statePromise = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && nativeUiStateRef.current.isRunning) {
+        trackingDaemon.flushAndSyncNow().then(() => setDaemonState(trackingDaemon.getState()));
+      }
+    });
+
+    const urlPromise = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      if (url) claimFromUrl(url);
+    });
+
+    return () => {
+      backPromise.then((h) => h.remove()).catch(() => {});
+      statePromise.then((h) => h.remove()).catch(() => {});
+      urlPromise.then((h) => h.remove()).catch(() => {});
     };
   }, []);
 
@@ -818,10 +898,26 @@ export const App: React.FC = () => {
             </form>
           </ConsoleCard>
 
-          <p className="text-center text-[11px] text-slate-500">
-            Captain accounts are provisioned by the College Transport Authority.
-          </p>
+          <div className="flex flex-col items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsServerModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 transition-colors cursor-pointer"
+            >
+              <Server className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <span className="truncate max-w-[230px]">Server: {activeApiUrl}</span>
+            </button>
+            <p className="text-center text-[11px] text-slate-500">
+              Captain accounts are provisioned by the College Transport Authority.
+            </p>
+          </div>
         </div>
+
+        <ServerConfigModal
+          isOpen={isServerModalOpen}
+          onClose={() => setIsServerModalOpen(false)}
+          onSaved={(url) => setActiveApiUrl(url)}
+        />
       </div>
     );
   }
@@ -852,6 +948,7 @@ export const App: React.FC = () => {
         isFullscreen={isFullscreen}
         headerTopPadding={headerTopPadding}
         onToggleFullscreen={toggleFullscreen}
+        onOpenServerConfig={() => setIsServerModalOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -1035,29 +1132,39 @@ export const App: React.FC = () => {
       />
 
       {/* Ephemeral Delegation QR Modal */}
-      {session && !session.user.isDelegated && (
-        <DelegateShiftModal
-          token={session.token}
-          driverName={session.user.name}
-          busNumber={session.user.licensePlate || session.user.busNumber || 'CAMPUS-01'}
-          isOpen={isDelegateModalOpen}
-          onClose={() => setIsDelegateModalOpen(false)}
-        />
+      {session && !session.user.isDelegated && isDelegateModalOpen && (
+        <Suspense fallback={null}>
+          <DelegateShiftModal
+            token={session.token}
+            driverName={session.user.name}
+            busNumber={session.user.licensePlate || session.user.busNumber || 'CAMPUS-01'}
+            isOpen={isDelegateModalOpen}
+            onClose={() => setIsDelegateModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Driver & Bus In-Charge Route Configuration Kiosk (Sprint 21) */}
-      {session && (
-        <RouteConfigModal
-          isOpen={isRouteModalOpen}
-          onClose={() => setIsRouteModalOpen(false)}
-          token={session.token}
-          assignedBusId={session.user.assignedBusId || session.user.busNumber || 'bus-101'}
-          busNumber={session.user.licensePlate || session.user.busNumber || 'CAMPUS-01'}
-          currentRouteNumber={activeCorridor.routeNumber}
-          currentRouteName={activeCorridor.name}
-          onRouteUpdated={handleRouteUpdated}
-        />
+      {session && isRouteModalOpen && (
+        <Suspense fallback={null}>
+          <RouteConfigModal
+            isOpen={isRouteModalOpen}
+            onClose={() => setIsRouteModalOpen(false)}
+            token={session.token}
+            assignedBusId={session.user.assignedBusId || session.user.busNumber || 'bus-101'}
+            busNumber={session.user.licensePlate || session.user.busNumber || 'CAMPUS-01'}
+            currentRouteNumber={activeCorridor.routeNumber}
+            currentRouteName={activeCorridor.name}
+            onRouteUpdated={handleRouteUpdated}
+          />
+        </Suspense>
       )}
+
+      <ServerConfigModal
+        isOpen={isServerModalOpen}
+        onClose={() => setIsServerModalOpen(false)}
+        onSaved={(url) => setActiveApiUrl(url)}
+      />
     </div>
   );
 };
