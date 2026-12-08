@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/auto"
-    package="com.transitsystem.driver">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Network Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -30,9 +29,9 @@
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
-            android:name="com.transitsystem.driver.MainActivity"
+            android:name=".MainActivity"
             android:label="@string/title_activity_main"
-            android:theme="@style/AppTheme.NoActionBar"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true">
 
@@ -43,12 +42,23 @@
 
         </activity>
 
-        <!-- Android 14+ Foreground Location Service Declaration -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Phase 11B (Sprint 25): Enable once native Kotlin TrackingService.kt is added
         <service
             android:name="com.transitsystem.driver.TrackingService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />
+        -->
 
     </application>
 
