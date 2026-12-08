@@ -5,37 +5,37 @@
 This document details the master engineering roadmap for developing, testing, and deploying the College Transport Management System. The roadmap is structured around the **Decoupled Dual-Plane Architecture** defined in [02. System Architecture & Topology](https://github.com/Siddhu83/transport/docs/02_system_architecture.md), ensuring strict isolation between the **High-Frequency Ingestion Hot Path** (Fastify + Redis 7 + SSE) and the **Transactional Persistence Cold Path** (Prisma + Supabase PostgreSQL).
 
 ### Delivery Velocity & Milestones:
-- **Phase 1 (Sprints 1–3):** Foundation, Infrastructure & Telemetry Ingestion Engine
-- **Phase 2 (Sprints 4–6):** SSE Real-Time Streaming & WebGL Map Rendering
-- **Phase 3 (Sprints 7–9):** Native Driver Android Kiosk & Cellular Dead-Zone Resilience
-- **Phase 4 (Sprints 10–12):** SOS Breakdown Proximity Matching & BullMQ Alert Dispatch Engine
-- **Phase 5 (Sprints 13–15):** Student PWA & APSRTC-Inspired Dynamic Route Manifest Engine
-- **Phase 6 (Sprints 16–17):** Shift Continuity & Ephemeral QR Delegation Engine
-- **Phase 7 (Sprint 18):** Spatial Safety & Off-Route Detour Detection Engine
-- **Phase 8 (Sprints 19–21):** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
-- **Phase 9 (Sprint 22):** Frontend UX Polish, 404 Resilience, Skeletons & SEO/PWA Discoverability
-- **Phase 10 (Sprints 23–24):** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
-- **Phase 11 (Sprints 25–26):** Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
-- **Phase 12 (Sprints 27–28):** Infrastructure Hardening, Stress Testing & Production Rollout
+- **Phase 1 (Sprints 1–3) — ✅ Completed:** Foundation, Infrastructure & Telemetry Ingestion Engine
+- **Phase 2 (Sprints 4–6) — ✅ Completed:** SSE Real-Time Streaming & WebGL Map Rendering
+- **Phase 3 (Sprints 7–9) — ✅ Completed (UI & Web/PWA):** Driver Kiosk UI Redesign (Poppins, Responsive SOS, Spaced Dot QR), Offline Ring Buffer & Capacitor Config
+- **Phase 4 (Sprints 10–12) — ✅ Completed:** SOS Breakdown Proximity Matching & BullMQ Alert Dispatch Engine
+- **Phase 5 (Sprints 13–15) — ✅ Completed:** Student PWA & APSRTC-Inspired Dynamic Route Manifest Engine
+- **Phase 6 (Sprints 16–17) — ✅ Completed:** Shift Continuity & Ephemeral QR Delegation Engine
+- **Phase 7 (Sprint 18) — ✅ Completed:** Spatial Safety & Off-Route Detour Detection Engine
+- **Phase 8 (Sprints 19–21) — ✅ Completed:** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
+- **Phase 9 (Sprint 22) — ✅ Completed:** Frontend UX Polish, 404 Resilience, Skeletons, Unified Typography & SEO/PWA Discoverability
+- **Phase 10 (Sprints 23–24) — 📋 Planned:** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
+- **Phase 11 (Sprints 25–26) — 🚧 In Progress:** Native Android Capacitor APK Wrapper, Cloud CI Build, Runtime URL Switcher & Doze-Proof Foreground Service
+- **Phase 12 (Sprints 27–28) — 🚧 In Progress (`healthz`/`readyz` done; hardening & cloud deploy planned):** Infrastructure Hardening, Free-Tier Cloud Deployment, Stress Testing & Production Rollout
 
 ---
 
 ## 2. Phase Breakdown & Timeline Overview
 
-| Phase | Sprints | Duration | Focus Area | Core Milestone Deliverable |
+| Phase | Sprints | Status | Focus Area | Core Milestone Deliverable |
 | :--- | :---: | :---: | :--- | :--- |
-| **Phase 1: Ingestion Foundation** | Sprints 1–3 | Weeks 1–6 | Core Infra, Auth & Redis Ingestion | Sub-2ms Redis Ingestion (`POST /api/v1/telemetry/ping`) |
-| **Phase 2: Real-Time Canvas** | Sprints 4–6 | Weeks 7–12 | SSE Broadcaster & WebGL Map Engine | 60 FPS LERP Map Rendering via SSE Fanout |
-| **Phase 3: Driver Kiosk & Offline** | Sprints 7–9 | Weeks 13–18 | Android Foreground Daemon & Buffering | Native Driver App with Ring Buffer & Battery Exemption |
-| **Phase 4: Emergency SOS Engine** | Sprints 10–12 | Weeks 19–24 | Proximity Match, BullMQ & Admin HUD | Emergency Dispatch & Relief Vehicle Reroute Control Tower |
-| **Phase 5: Student PWA & Linear Tracking** | Sprints 13–15 | Weeks 25–30 | Student PWA & APSRTC Stop Manifest Engine | Dynamic Geofence Snapping & Linear Timeline UI Sync |
-| **Phase 6: Shift Continuity & QR Delegation** | Sprints 16–17 | Weeks 31–34 | Delegated QR Session & Relief Driver Portal | Zero-PII 4-Hour Shift Delegation & Real-Time Telemetry Audit |
-| **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | Weeks 35–36 | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
-| **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | Weeks 37–39 | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
-| **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | Week 40 | 404 Page, Skeleton Loaders, SEO & PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
-| **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | Weeks 41–42 | Schema Dual Crew, `/api/v1/buses` & Admin Fleet UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
-| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | Weeks 43–45 | Kotlin `ForegroundService`, Bridge & APK Build | Screen-Lock Survival GPS & Native Batch-Drain Outside WebView |
-| **Phase 12: Hardening & Production** | Sprints 27–28 | Weeks 46–49 | Circuit Breakers, Health Probes & Load Test | Production Launch for 100 Buses & 2,000+ Students |
+| **Phase 1: Ingestion Foundation** | Sprints 1–3 | ✅ Done | Core Infra, Auth & Redis Ingestion | Sub-2ms Redis Ingestion (`POST /api/v1/telemetry/ping`) |
+| **Phase 2: Real-Time Canvas** | Sprints 4–6 | ✅ Done | SSE Broadcaster & WebGL Map Engine | 60 FPS LERP Map Rendering + `/snapshot` Fallback via SSE Fanout |
+| **Phase 3: Driver Kiosk & Offline** | Sprints 7–9 | ✅ Done | Modular Console UI, Offline Buffer & Self-Hosted Fonts | Redesigned Driver App, Spaced QR Pass, Ring Buffer & Capacitor Manifest |
+| **Phase 4: Emergency SOS Engine** | Sprints 10–12 | ✅ Done | Proximity Match, BullMQ & Admin HUD | Emergency Dispatch & Relief Vehicle Reroute Control Tower |
+| **Phase 5: Student PWA & Linear Tracking** | Sprints 13–15 | ✅ Done | Student PWA & APSRTC Stop Manifest Engine | Dynamic Geofence Snapping & Linear Timeline UI Sync |
+| **Phase 6: Shift Continuity & QR Delegation** | Sprints 16–17 | ✅ Done | Delegated QR Session & Relief Driver Portal | Zero-PII 4-Hour Shift Delegation & Real-Time Telemetry Audit |
+| **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | ✅ Done | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
+| **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | ✅ Done | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
+| **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | ✅ Done | 404 Page, Skeleton Loaders, Poppins & SEO/PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
+| **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | 📋 Planned | Schema Dual Crew, `/api/v1/buses` & Admin Fleet UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
+| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Cloud APK CI + Capacitor Hooks Done; Kotlin `TrackingService` Next | Step 1 Cloud Debug APK Done; Step 2 Native Lock-Screen GPS & Step 3 Hardening Planned |
+| **Phase 12: Hardening & Production** | Sprints 27–28 | 🚧 In Progress | `/healthz` + `/readyz` Done; Cloud Deploy & Load Test Planned | Free-Tier Cloud Deployment, Circuit Breakers & 100-Bus Rollout |
 
 ---
 
@@ -383,7 +383,7 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.10 Phase 10: Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
+### 3.10 Phase 10: Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`📋 PLANNED`)
 
 #### Sprint 23: Schema Evolution (Dual Crew + Phone), Transactional Bus CRUD API & Credential Provisioning
 - **Objective:** Eliminate the single-user-per-bus schema limitation and implement `SUPER_ADMIN`-protected `/api/v1/buses` REST endpoints to create, read, update, and delete buses alongside simultaneous Driver and Bus In-Charge account provisioning and route binding.
@@ -430,7 +430,14 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.11 Phase 11: Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK
+### 3.11 Phase 11: Native Android Foreground Service Engine, Doze Bypass & Dual-Mode APK (`🚧 IN PROGRESS`)
+
+#### ✅ Completed (Phase 11A — Cloud APK Pipeline, Capacitor Wrapper & Runtime Server Switcher)
+- [x] **Runtime Backend URL Switcher (`DRIVER_APP/src/config/api.ts`, `ServerConfigModal.tsx`, `DriverHeader.tsx`):** Dynamic getter-backed `ENDPOINTS` reading a `localStorage` override (`ats_backend_api_url`) over build-time `VITE_API_BASE_URL`, allowing installed APKs to point to any tunnel or deployed cloud host without rebuilding or reinstalling.
+- [x] **Native Capacitor Geolocation & App Lifecycle (`trackingDaemon.ts`, `App.tsx`):** Integrated `@capacitor/geolocation` (`requestPermissions`, `watchPosition`, `getCurrentPosition`, `clearWatch`, `flushAndSyncNow`), `@capacitor/app` hardware back-button/resume/deep-link listeners (`backButton`, `appStateChange`, `appUrlOpen`), and `React.lazy` code splitting for `DelegateShiftModal` and `RouteConfigModal`.
+- [x] **Android Network Permissions & GitHub Actions Cloud APK CI (`.github/workflows/build-driver-apk.yml`, `AndroidManifest.xml`):** Added `INTERNET` and `ACCESS_NETWORK_STATE` permissions; set up Ubuntu + Node 22 + Java 17 cloud Gradle workflow outputting downloadable `anits-driver-console-debug-apk` (`app-debug.apk`) artifacts with optional `api_base_url` dispatch input.
+
+#### 📋 Planned Next (Phase 11B & 11C — Doze-Proof Kotlin Foreground Service & Release Hardening)
 
 #### Sprint 25: Android Gradle Scaffolding, Kotlin Foreground `TrackingService` & Battery Exemption Plugin
 - **Objective:** Replace browser-bound JS timers in Android APK mode with a native Kotlin `ForegroundService` (`FusedLocationProviderClient` + `OkHttp` + `PARTIAL_WAKE_LOCK`) so location telemetry survives screen lock, app minimization, and Android Doze Mode.
@@ -474,7 +481,11 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.12 Phase 12: System Hardening, Stress Testing & Production Rollout
+### 3.12 Phase 12: System Hardening, Cloud Deployment, Stress Testing & Production Rollout (`🚧 IN PROGRESS`)
+
+> **Completed so far:** `/healthz` liveness and `/readyz` readiness endpoints (`backend/src/modules/health/health.routes.ts`).
+>
+> **Planned free-tier cloud deployment stack (college load):** Vercel / Cloudflare Pages (`frontend`), Render Web Service (`backend` Fastify + SSE with 15s heartbeat), Aiven Free PostgreSQL + PostGIS (`1 GB`), and Aiven Free Valkey (`1 GB` persistent, unlimited commands for BullMQ + telemetry Pub/Sub).
 
 #### Sprint 27: System Hardening, Circuit Breakers & Health Probes
 - **Objective:** Enforce infrastructure resilience, database statement timeouts, circuit breaker fallbacks, and health checks.
@@ -587,9 +598,9 @@ This document details the master engineering roadmap for developing, testing, an
 
 Before declaring any sprint milestone complete, engineering teams must verify code against these mandatory invariants:
 
-- [ ] **Zero Database Writes on Hot Path:** Telemetry ingestion emits zero PostgreSQL queries. Coordinates route strictly to Redis memory (`GEOADD buses:live`).
-- [ ] **Zero HTML DOM Markers:** All map canvas vehicle updates render via MapLibre GL JS WebGL Symbol Layers (`map.getSource('buses').setData()`).
-- [ ] **Fastify Event Loop Protection:** All SOS notification side-effects (APNS, FCM, Twilio SMS) run asynchronously inside BullMQ workers.
-- [ ] **Connection Pool Isolation:** Prisma database connections pass through Supavisor port `6543` with `connection_limit=10`.
-- [ ] **Mobile Background Survival:** Driver tracking daemon runs as an Android 14+ Foreground Service (`location` type) with battery exemption.
-- [ ] **Tabular Figures for Telemetry Metrics:** Numerical UI text uses `tabular-nums` font styling to prevent layout shifts.
+- [x] **Zero Database Writes on Hot Path:** Telemetry ingestion emits zero PostgreSQL queries. Coordinates route strictly to Redis memory (`GEOADD buses:live`).
+- [x] **Zero HTML DOM Markers:** All map canvas vehicle updates render via MapLibre GL JS WebGL Symbol Layers (`map.getSource('buses').setData()`).
+- [x] **Fastify Event Loop Protection:** All SOS notification side-effects (APNS, FCM, Twilio SMS) run asynchronously inside BullMQ workers.
+- [ ] **Connection Pool Isolation:** Prisma database connections pass through Supavisor port `6543` with `connection_limit=10` (target for production cloud deployment).
+- [ ] **Mobile Background Survival:** Driver tracking daemon runs as an Android 14+ Foreground Service (`location` type) with native Kotlin `TrackingService` & real battery exemption (Phase 11B/Sprint 25–26 planned).
+- [x] **Tabular Figures for Telemetry Metrics:** Numerical UI text uses unified Poppins styling with `tabular-nums` to prevent layout shifts.
