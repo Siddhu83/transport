@@ -52,13 +52,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Phase 11B (Sprint 25): Enable once native Kotlin TrackingService.kt is added
+        <!-- Android 14+ Foreground Location Service Declaration -->
         <service
             android:name="com.transitsystem.driver.TrackingService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />
-        -->
 
     </application>
 
