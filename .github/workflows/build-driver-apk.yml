@@ -42,13 +42,30 @@ jobs:
           VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || '/api/v1' }}
         run: npm run build
 
-      - name: Initialize Capacitor Android project and preserve custom manifest
+      - name: Initialize Capacitor Android project and preserve native sources
         working-directory: DRIVER_APP
         run: |
+          mkdir -p /tmp/driver-native-src
           cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.custom.xml
+          cp -r android/app/src/main/java/com/transitsystem/driver/* /tmp/driver-native-src/
           rm -rf android
           npx cap add android
           cp /tmp/AndroidManifest.custom.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/java/com/transitsystem/driver
+          cp /tmp/driver-native-src/* android/app/src/main/java/com/transitsystem/driver/
+          node << 'EOF'
+            const fs = require('fs');
+            const p = 'android/app/build.gradle';
+            let g = fs.readFileSync(p, 'utf8');
+            const extra = [
+              '    implementation "com.google.android.gms:play-services-location:21.3.0"',
+              '    implementation "com.squareup.okhttp3:okhttp:4.12.0"'
+            ].join('\n');
+            if (!g.includes('play-services-location')) {
+              g = g.replace("implementation project(':capacitor-android')", "implementation project(':capacitor-android')\n" + extra);
+              fs.writeFileSync(p, g, 'utf8');
+            }
+          EOF
           npx cap sync android
 
       - name: Build Debug APK
