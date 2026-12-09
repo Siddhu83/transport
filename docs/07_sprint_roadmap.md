@@ -34,7 +34,7 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | ✅ Done | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
 | **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | ✅ Done | 404 Page, Skeleton Loaders, Poppins & SEO/PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
 | **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | 📋 Planned | Schema Dual Crew, `/api/v1/buses` & Admin Fleet UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
-| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Cloud APK CI + Capacitor Hooks Done; Kotlin `TrackingService` Next | Step 1 Cloud Debug APK Done; Step 2 Native Lock-Screen GPS & Step 3 Hardening Planned |
+| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Cloud APK CI + Native `TrackingService.java` Bridge Done | Step 1 Cloud APK & Step 2 Native Foreground Service Built; Real-Device Test & Step 3 Hardening Next |
 | **Phase 12: Hardening & Production** | Sprints 27–28 | 🚧 In Progress | `/healthz` + `/readyz` Done; Cloud Deploy & Load Test Planned | Free-Tier Cloud Deployment, Circuit Breakers & 100-Bus Rollout |
 
 ---
@@ -437,9 +437,16 @@ This document details the master engineering roadmap for developing, testing, an
 - [x] **Native Capacitor Geolocation & App Lifecycle (`trackingDaemon.ts`, `App.tsx`):** Integrated `@capacitor/geolocation` (`requestPermissions`, `watchPosition`, `getCurrentPosition`, `clearWatch`, `flushAndSyncNow`), `@capacitor/app` hardware back-button/resume/deep-link listeners (`backButton`, `appStateChange`, `appUrlOpen`), and `React.lazy` code splitting for `DelegateShiftModal` and `RouteConfigModal`.
 - [x] **Android Network Permissions & GitHub Actions Cloud APK CI (`.github/workflows/build-driver-apk.yml`, `AndroidManifest.xml`):** Added `INTERNET` and `ACCESS_NETWORK_STATE` permissions; set up Ubuntu + Node 22 + Java 17 cloud Gradle workflow outputting downloadable `anits-driver-console-debug-apk` (`app-debug.apk`) artifacts with optional `api_base_url` dispatch input.
 
-#### 📋 Planned Next (Phase 11B & 11C — Doze-Proof Kotlin Foreground Service & Release Hardening)
+#### ✅ Completed (Phase 11B — Native Android Foreground `TrackingService` & Dual-Mode TypeScript Bridge)
+- [x] **Native Android `TrackingService.java` (`DRIVER_APP/android/app/src/main/java/com/transitsystem/driver/TrackingService.java`):** Implemented Android 14+ Foreground Location Service (`foregroundServiceType="location"`, `transit_driver_tracking_channel`, `PARTIAL_WAKE_LOCK`) using `FusedLocationProviderClient` + `OkHttp` + `ConnectivityManager.NetworkCallback` + `SharedPreferences` 20-ping offline FIFO queue (`batch-drain`) + async `OFF_DUTY` cleanup beacon.
+- [x] **Native Capacitor Plugin & Manifest (`DriverTelemetryPlugin.java`, `MainActivity.java`, `AndroidManifest.xml`):** Exposed `startService`, `stopService`, `updateState`, `flushNow`, `getStatus`, `checkBatteryOptimization`, and real `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` Doze bypass; CI builds verified APK (`3a57f17`) with `play-services-location` and `okhttp` on Node 24-ready GitHub Actions (`checkout@v6`, `setup-node@v5`, `setup-java@v5`, `upload-artifact@v5`).
+- [x] **Dual-Mode TypeScript Switch (`nativeBridge.ts`, `batteryOptimization.ts`, `trackingDaemon.ts`, `App.tsx`):** Automatically delegates telemetry & battery checks to `DriverTelemetry` on Android APKs while preserving Web Worker + PWA execution on mobile browsers.
 
-#### Sprint 25: Android Gradle Scaffolding, Kotlin Foreground `TrackingService` & Battery Exemption Plugin
+#### 📋 Planned Next (Real-Device Doze Validation & Phase 11C Release Hardening)
+- [ ] **Real-Device Lock-Screen Endurance Test:** Validate 10+ minute screen-locked Doze Mode telemetry & Airplane Mode offline ring-buffer recovery on physical Android fleet phones.
+- [ ] **Phase 11C Mobile Polish & Release Signing:** Add `@capacitor/network`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, Android App Links (`assetlinks.json`), and signed release `.apk`/`.aab` config.
+
+#### Sprint 25: Android Gradle Scaffolding, Native Foreground `TrackingService` & Battery Exemption Plugin (✅ Core Implemented)
 - **Objective:** Replace browser-bound JS timers in Android APK mode with a native Kotlin `ForegroundService` (`FusedLocationProviderClient` + `OkHttp` + `PARTIAL_WAKE_LOCK`) so location telemetry survives screen lock, app minimization, and Android Doze Mode.
 - **Key Tasks:**
   1. **Capacitor Android Gradle Workspace Scaffolding:**
