@@ -9,6 +9,7 @@ import { Geolocation } from '@capacitor/geolocation';
 import { TelemetryBuffer, TelemetryPingData } from './telemetryBuffer.js';
 import { ENDPOINTS } from '../config/api.js';
 import { backgroundTimer } from './timerWorker.js';
+import { DriverTelemetry, isNativeAndroidPlatform } from './nativeBridge.js';
 
 export interface TrackingDaemonConfig {
   busId: string;
@@ -98,6 +99,8 @@ export class ForegroundTrackingDaemon {
   private lastGpsFixAt = 0;
   private watchId: number | null = null;
   private capacitorWatchId: string | null = null;
+  private isNativeServiceActive = false;
+  private nativeBufferedCount = 0;
   private currentSpeed = 0;
   private currentHeading = 0;
   private currentPassengerCount = 38;
@@ -182,10 +185,41 @@ export class ForegroundTrackingDaemon {
       `🚀 Starting Foreground Tracking [${NOTIFICATION_CHANNEL_ID}] for Bus: ${config.busId}`
     );
 
-    // Re-acquire Screen Wake Lock to prevent display sleep while tab is open
+    // Dual-Mode Switch: Delegate lock-screen survival GPS & HTTP loop to native Android ForegroundService
+    if (isNativeAndroidPlatform() && !config.forceSimulatedGps) {
+      try {
+        await Geolocation.requestPermissions();
+      } catch (err) {
+        console.warn('Capacitor location permission prompt skipped/failed:', err);
+      }
+
+      try {
+        const pingEndpoint = config.apiEndpoint || ENDPOINTS.TELEMETRY_PING;
+        const batchDrainEndpoint = config.batchDrainEndpoint || ENDPOINTS.TELEMETRY_BATCH_DRAIN;
+        await DriverTelemetry.startService({
+          busId: config.busId,
+          routeId: config.routeId,
+          busLabel: config.busId,
+          authToken: config.authToken,
+          pingEndpoint,
+          batchDrainEndpoint,
+          passengerCount: this.currentPassengerCount,
+          isEmergency: this.isEmergency,
+        });
+        this.isNativeServiceActive = true;
+        this.locationProvider = 'HARDWARE_GPS';
+        this.wakeLockActive = true;
+        await this.refreshFromNative();
+        return true;
+      } catch (err) {
+        console.warn('Native TrackingService fallback to WebView daemon:', err);
+        this.isNativeServiceActive = false;
+      }
+    }
+
+    // Browser / PWA Path: acquire Wake Lock, warm Geolocation watch, and Web Worker timer
     await this.requestScreenWakeLock();
 
-    // Ensure native location permissions and continuous GPS watch are active
     if (!config.forceSimulatedGps) {
       if (Capacitor.isNativePlatform()) {
         try {
@@ -197,18 +231,37 @@ export class ForegroundTrackingDaemon {
       this.startGpsWatch();
     }
 
-    // Start Web Worker timer to maintain background execution
     const interval = config.pingIntervalMs || 5000;
     backgroundTimer.start(interval, () => {
       this.pollAndEmitLocation();
     });
 
-    // Immediately trigger initial ping
     await this.pollAndEmitLocation();
     return true;
   }
 
   public async stopTracking(): Promise<void> {
+    if (this.isNativeServiceActive) {
+      this.isNativeServiceActive = false;
+      this.clearPersistedShift();
+      try {
+        await DriverTelemetry.stopService();
+      } catch (err) {
+        console.warn('Native stopService error:', err);
+      }
+      this.wakeLockActive = false;
+      this.isRunning = false;
+      this.currentStatus = 'IDLE';
+      this.isOffRoute = false;
+      this.deviationMeters = 0;
+      this.targetStopOrder = null;
+      this.lastGpsFixAt = 0;
+      this.nativeBufferedCount = 0;
+      this.lastError = null;
+      console.info(`⏹️ Native Foreground Tracking [${NOTIFICATION_CHANNEL_ID}] Stopped`);
+      return;
+    }
+
     // Release Web Worker timer & persistent shift flag
     backgroundTimer.stop();
     this.stopGpsWatch();
@@ -254,6 +307,10 @@ export class ForegroundTrackingDaemon {
     if (this.config) {
       this.persistShift(this.config);
     }
+    if (this.isNativeServiceActive) {
+      DriverTelemetry.updateState({ passengerCount: count }).catch(() => {});
+      return;
+    }
     // Emit immediate ping when passenger count is modified
     if (this.isRunning) {
       this.pollAndEmitLocation();
@@ -280,12 +337,47 @@ export class ForegroundTrackingDaemon {
 
   public async flushAndSyncNow(): Promise<void> {
     if (!this.isRunning) return;
+    if (this.isNativeServiceActive) {
+      await DriverTelemetry.flushNow().catch(() => {});
+      await this.refreshFromNative();
+      return;
+    }
     await this.requestScreenWakeLock();
     this.startGpsWatch();
     if (!this.telemetryBuffer.isEmpty() && navigator.onLine) {
       await this.flushBufferedPings();
     }
     await this.pollAndEmitLocation();
+  }
+
+  public async refreshFromNative(): Promise<TrackingDaemonState> {
+    if (!isNativeAndroidPlatform()) {
+      return this.getState();
+    }
+
+    try {
+      const native = await DriverTelemetry.getStatus();
+      if (native.isRunning || this.isNativeServiceActive) {
+        this.isNativeServiceActive = Boolean(native.isRunning);
+        this.isRunning = Boolean(native.isRunning);
+        this.currentStatus = native.isRunning ? 'ACTIVE_FOREGROUND' : 'IDLE';
+        this.wakeLockActive = Boolean(native.isRunning);
+        this.totalPings = native.totalPingsEmitted ?? this.totalPings;
+        this.nativeBufferedCount = native.bufferedPingsCount ?? 0;
+        this.isOnline = typeof native.isOnline === 'boolean' ? native.isOnline : this.isOnline;
+        this.currentSpeed = native.currentSpeed ?? this.currentSpeed;
+        this.currentHeading = native.currentHeading ?? this.currentHeading;
+        this.isOffRoute = Boolean(native.isOffRoute);
+        this.deviationMeters = native.deviationMeters ?? 0;
+        this.targetStopOrder = typeof native.targetStopOrder === 'number' ? native.targetStopOrder : this.targetStopOrder;
+        this.lastPingTime = native.lastPingTimestamp ?? this.lastPingTime;
+        this.lastLat = typeof native.lastKnownLatitude === 'number' ? native.lastKnownLatitude : this.lastLat;
+        this.lastLng = typeof native.lastKnownLongitude === 'number' ? native.lastKnownLongitude : this.lastLng;
+        this.lastError = native.lastError ?? null;
+      }
+    } catch {}
+
+    return this.getState();
   }
 
   private startGpsWatch(): void {
@@ -640,6 +732,10 @@ export class ForegroundTrackingDaemon {
 
   public setEmergencyStatus(isEmergency: boolean): void {
     this.isEmergency = isEmergency;
+    if (this.isNativeServiceActive) {
+      DriverTelemetry.updateState({ isEmergency }).catch(() => {});
+      return;
+    }
     if (this.isRunning) {
       // Trigger immediate ping emission reflecting emergency status
       this.pollAndEmitLocation();
@@ -659,7 +755,7 @@ export class ForegroundTrackingDaemon {
       busId: this.config?.busId || null,
       lastPingTimestamp: this.lastPingTime,
       totalPingsEmitted: this.totalPings,
-      bufferedPingsCount: this.telemetryBuffer.size(),
+      bufferedPingsCount: this.isNativeServiceActive ? this.nativeBufferedCount : this.telemetryBuffer.size(),
       isOnline: this.isOnline,
       locationProvider: this.locationProvider,
       lastKnownLatitude: this.lastLat,
