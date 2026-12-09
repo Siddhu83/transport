@@ -1,21 +1,10 @@
 /**
  * Android Battery Optimization Exemption Handler (Doze Mode Bypass)
- * Enforces uninterrupted GPS telemetry transmission when screen is locked.
+ * Delegates to native DriverTelemetry Capacitor plugin to inspect PowerManager
+ * whitelist status and open system exemption settings when needed.
  */
 
-declare global {
-  interface Window {
-    Capacitor?: {
-      getPlatform: () => string;
-      isNativePlatform: () => boolean;
-      Plugins?: {
-        NativeSettings?: {
-          open: (options: { optionAndroid: string }) => Promise<void>;
-        };
-      };
-    };
-  }
-}
+import { DriverTelemetry, isNativeAndroidPlatform } from './nativeBridge.js';
 
 export interface BatteryOptimizationStatus {
   isNativeAndroid: boolean;
@@ -24,19 +13,19 @@ export interface BatteryOptimizationStatus {
 }
 
 export async function checkBatteryOptimizations(): Promise<boolean> {
-  if (typeof window === 'undefined' || !window.Capacitor) return false;
-  
-  const isAndroid = window.Capacitor.getPlatform() === 'android';
-  if (!isAndroid) return true;
+  if (!isNativeAndroidPlatform()) return true;
 
-  // In native environment, verify if app is whitelisted
-  return false; 
+  try {
+    const res = await DriverTelemetry.checkBatteryOptimization();
+    return Boolean(res?.isExempted);
+  } catch (err) {
+    console.warn('Native battery optimization check failed:', err);
+    return false;
+  }
 }
 
 export async function requestBatteryExemption(): Promise<BatteryOptimizationStatus> {
-  const isNative = typeof window !== 'undefined' && window.Capacitor?.getPlatform() === 'android';
-
-  if (!isNative) {
+  if (!isNativeAndroidPlatform()) {
     return {
       isNativeAndroid: false,
       isExempted: true,
@@ -45,28 +34,21 @@ export async function requestBatteryExemption(): Promise<BatteryOptimizationStat
   }
 
   try {
-    const isIgnoring = await checkBatteryOptimizations();
-
-    if (!isIgnoring) {
-      if (window.Capacitor?.Plugins?.NativeSettings) {
-        await window.Capacitor.Plugins.NativeSettings.open({
-          optionAndroid: 'request-ignore-battery-optimizations',
-        });
-      } else {
-        console.warn('NativeSettings Capacitor plugin not loaded; launching fallback system intent prompt');
-      }
-
+    const res = await DriverTelemetry.requestBatteryExemption();
+    if (res.isExempted) {
       return {
         isNativeAndroid: true,
-        isExempted: false,
-        message: 'Prompted driver for Android Doze Mode battery exemption.',
+        isExempted: true,
+        message: 'Driver app is whitelisted from Android battery optimization.',
       };
     }
 
     return {
       isNativeAndroid: true,
-      isExempted: true,
-      message: 'Driver app is already whitelisted from battery optimization.',
+      isExempted: false,
+      message: res.prompted
+        ? 'Prompted driver for Android Doze Mode battery exemption.'
+        : 'Battery optimization exemption is still disabled.',
     };
   } catch (err) {
     console.error('Failed to request battery exemption intent:', err);
