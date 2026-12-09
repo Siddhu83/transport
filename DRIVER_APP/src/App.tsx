@@ -267,11 +267,11 @@ export const App: React.FC = () => {
       .then(() => setDaemonState(trackingDaemon.getState()));
   }, [session?.user?.id, session?.token, parentDelegationActive?.activeSession]);
 
-  // Poll daemon status every second to update UI
+  // Poll daemon status every second (hydrating native Android ForegroundService metrics when active)
   useEffect(() => {
     if (!session) return;
     const interval = setInterval(() => {
-      setDaemonState(trackingDaemon.getState());
+      trackingDaemon.refreshFromNative().then(setDaemonState);
     }, 1000);
     return () => clearInterval(interval);
   }, [session]);
