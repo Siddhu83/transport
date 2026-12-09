@@ -76,7 +76,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Upload downloadable Driver APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: anits-driver-console-debug-apk
           path: DRIVER_APP/android/app/build/outputs/apk/debug/app-debug.apk
