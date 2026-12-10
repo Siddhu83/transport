@@ -6,6 +6,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
+import { Network } from '@capacitor/network';
 import { TelemetryBuffer, TelemetryPingData } from './telemetryBuffer.js';
 import { ENDPOINTS } from '../config/api.js';
 import { backgroundTimer } from './timerWorker.js';
@@ -122,6 +123,26 @@ export class ForegroundTrackingDaemon {
         console.warn('📶 Cellular network disconnected. Telemetry switching to FIFO buffer.');
       });
 
+      if (Capacitor.isNativePlatform()) {
+        Network.getStatus()
+          .then((status) => {
+            this.isOnline = status.connected;
+          })
+          .catch(() => {});
+
+        Network.addListener('networkStatusChange', (status) => {
+          const wasOffline = !this.isOnline;
+          this.isOnline = status.connected;
+          if (status.connected && (wasOffline || !this.telemetryBuffer.isEmpty())) {
+            if (this.isNativeServiceActive) {
+              DriverTelemetry.flushNow().catch(() => {});
+            } else {
+              this.handleNetworkRecovery();
+            }
+          }
+        }).catch(() => {});
+      }
+
       // Handle Page Visibility changes to re-acquire wake lock, flush buffered pings & emit immediately on wake
       document.addEventListener('visibilitychange', async () => {
         this.isTabBackgrounded = document.visibilityState === 'hidden';
@@ -209,6 +230,7 @@ export class ForegroundTrackingDaemon {
         this.isNativeServiceActive = true;
         this.locationProvider = 'HARDWARE_GPS';
         this.wakeLockActive = true;
+        DriverTelemetry.setKeepAwake({ enabled: true }).catch(() => {});
         await this.refreshFromNative();
         return true;
       } catch (err) {
@@ -244,6 +266,7 @@ export class ForegroundTrackingDaemon {
     if (this.isNativeServiceActive) {
       this.isNativeServiceActive = false;
       this.clearPersistedShift();
+      DriverTelemetry.setKeepAwake({ enabled: false }).catch(() => {});
       try {
         await DriverTelemetry.stopService();
       } catch (err) {
