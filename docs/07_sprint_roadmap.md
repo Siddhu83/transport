@@ -15,7 +15,7 @@ This document details the master engineering roadmap for developing, testing, an
 - **Phase 8 (Sprints 19–21) — ✅ Completed:** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
 - **Phase 9 (Sprint 22) — ✅ Completed:** Frontend UX Polish, 404 Resilience, Skeletons, Unified Typography & SEO/PWA Discoverability
 - **Phase 10 (Sprints 23–24) — 📋 Planned:** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
-- **Phase 11 (Sprints 25–26) — 🚧 In Progress:** Native Android Capacitor APK Wrapper, Cloud CI Build, Runtime URL Switcher & Doze-Proof Foreground Service
+- **Phase 11 (Sprints 25–26) — 🚧 In Progress (App code & CI complete; hardware endurance test next):** Native Android Capacitor APK Wrapper, Cloud CI Signed Release Pipeline, Runtime URL Switcher, Doze-Proof Foreground Service & Mobile Polish
 - **Phase 12 (Sprints 27–28) — 🚧 In Progress (`healthz`/`readyz` done; hardening & cloud deploy planned):** Infrastructure Hardening, Free-Tier Cloud Deployment, Stress Testing & Production Rollout
 
 ---
@@ -34,7 +34,7 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | ✅ Done | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
 | **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | ✅ Done | 404 Page, Skeleton Loaders, Poppins & SEO/PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
 | **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | 📋 Planned | Schema Dual Crew, `/api/v1/buses` & Admin Fleet UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
-| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Cloud APK CI + Native `TrackingService.java` Bridge Done | Step 1 Cloud APK & Step 2 Native Foreground Service Built; Real-Device Test & Step 3 Hardening Next |
+| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Phases 11A–11C Implemented; Physical Device Test Next | Debug & Signed-Release CI, `TrackingService.java`, Haptics/Network/StatusBar/AppLinks Done |
 | **Phase 12: Hardening & Production** | Sprints 27–28 | 🚧 In Progress | `/healthz` + `/readyz` Done; Cloud Deploy & Load Test Planned | Free-Tier Cloud Deployment, Circuit Breakers & 100-Bus Rollout |
 
 ---
@@ -442,9 +442,14 @@ This document details the master engineering roadmap for developing, testing, an
 - [x] **Native Capacitor Plugin & Manifest (`DriverTelemetryPlugin.java`, `MainActivity.java`, `AndroidManifest.xml`):** Exposed `startService`, `stopService`, `updateState`, `flushNow`, `getStatus`, `checkBatteryOptimization`, and real `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` Doze bypass; CI builds verified APK (`3a57f17`) with `play-services-location` and `okhttp` on Node 24-ready GitHub Actions (`checkout@v6`, `setup-node@v5`, `setup-java@v5`, `upload-artifact@v7`).
 - [x] **Dual-Mode TypeScript Switch (`nativeBridge.ts`, `batteryOptimization.ts`, `trackingDaemon.ts`, `App.tsx`):** Automatically delegates telemetry & battery checks to `DriverTelemetry` on Android APKs while preserving Web Worker + PWA execution on mobile browsers.
 
-#### 📋 Planned Next (Real-Device Doze Validation & Phase 11C Release Hardening)
-- [ ] **Real-Device Lock-Screen Endurance Test:** Validate 10+ minute screen-locked Doze Mode telemetry & Airplane Mode offline ring-buffer recovery on physical Android fleet phones.
-- [ ] **Phase 11C Mobile Polish & Release Signing:** Add `@capacitor/network`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, Android App Links (`assetlinks.json`), and signed release `.apk`/`.aab` config.
+#### ✅ Completed (Phase 11C — Mobile Reliability, Native UX Polish & Signed Release Pipeline)
+- [x] **Connectivity Recovery & Native Keep-Awake (`trackingDaemon.ts`, `DriverTelemetryPlugin.java`, `nativeBridge.ts`):** Added `@capacitor/network` (`networkStatusChange`) to detect cellular/Wi-Fi drops and trigger immediate offline buffer drain, plus native `FLAG_KEEP_SCREEN_ON` (`DriverTelemetry.setKeepAwake`) during active duty shifts.
+- [x] **Haptic Feedback & Dark Status Bar (`haptics.ts`, `App.tsx`):** Integrated `@capacitor/haptics` (with `navigator.vibrate` browser fallback) across passenger counters, shift start/stop, SOS hold completion, and SOS submission, alongside `@capacitor/status-bar` dark `#0a0e14` styling.
+- [x] **Android App Links & Custom Scheme (`assetlinks.json`, `vercel.json`, `AndroidManifest.xml`):** Added `anitsdriver://delegate` custom URI deep linking and `public/.well-known/assetlinks.json` (excluded from Vercel SPA rewrites) for handover links.
+- [x] **Signed Release `.apk` & `.aab` Pipeline (`.github/workflows/build-driver-apk.yml`):** Added ProGuard keep rules (`-keep class com.transitsystem.driver.** { *; }`), `version_code`/`version_name` dispatch inputs, and conditional `assembleRelease` / `bundleRelease` signing when `ANDROID_KEYSTORE_*` repository secrets are set.
+
+#### 📋 Remaining Hardware Validation
+- [ ] **Real-Device Lock-Screen Endurance & Signing Keys:** Run a 10+ minute screen-locked Doze Mode + Airplane Mode drain test on a physical Android phone, and add `ANDROID_KEYSTORE_*` GitHub secrets + release SHA-256 fingerprint in `assetlinks.json` when ready for Play Store / fleet release distribution.
 
 #### Sprint 25: Android Gradle Scaffolding, Native Foreground `TrackingService` & Battery Exemption Plugin (✅ Core Implemented)
 - **Objective:** Replace browser-bound JS timers in Android APK mode with a native Kotlin `ForegroundService` (`FusedLocationProviderClient` + `OkHttp` + `PARTIAL_WAKE_LOCK`) so location telemetry survives screen lock, app minimization, and Android Doze Mode.
