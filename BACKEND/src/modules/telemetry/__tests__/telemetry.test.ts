@@ -106,7 +106,7 @@ describe('High-Frequency Telemetry Ingestion Integration Tests', () => {
     assert.equal(res.statusCode, 403);
   });
 
-  test('POST /api/v1/telemetry/ping with low accuracy (>35m) returns 204 No Content', async () => {
+  test('POST /api/v1/telemetry/ping accepts typical Android A-GPS accuracy (<=100m)', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/telemetry/ping',
@@ -120,7 +120,29 @@ describe('High-Frequency Telemetry Ingestion Integration Tests', () => {
         longitude: 78.3489,
         speed: 20,
         heading: 90,
-        accuracy: 45, // > 35m accuracy drops coordinate
+        accuracy: 65,
+        timestamp: Date.now(),
+      },
+    });
+
+    assert.equal(res.statusCode, 200);
+  });
+
+  test('POST /api/v1/telemetry/ping with coarse accuracy (>100m) returns 204 No Content', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/telemetry/ping',
+      headers: {
+        authorization: `Bearer ${driverToken}`,
+      },
+      payload: {
+        busId: testBusId,
+        routeId: testRouteId,
+        latitude: 17.4435,
+        longitude: 78.3489,
+        speed: 20,
+        heading: 90,
+        accuracy: 150, // > 100m coarse fix drops coordinate
         timestamp: Date.now(),
       },
     });
