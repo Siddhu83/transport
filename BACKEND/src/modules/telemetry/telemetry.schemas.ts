@@ -8,7 +8,7 @@ export const TelemetryPingSchema = z.object({
   longitude: z.number().min(-180).max(180),
   speed: z.number().min(0).max(140),          // Speed in km/h
   heading: z.number().min(0).max(359),        // Degrees relative to true north (0-359)
-  accuracy: z.number().min(0).max(100).optional().default(5),       // GPS accuracy radius in meters
+  accuracy: z.number().min(0).max(500).optional().default(5),       // GPS accuracy radius in meters
   passengerCount: z.number().min(0).max(55).optional().default(0), // On-board passenger count
   status: z.enum(['ACTIVE', 'OFF_DUTY', 'SOS', 'DELAYED', 'DETOUR']).optional().default('ACTIVE'),
   timestamp: z.union([z.number(), z.string()]), // Epoch milliseconds or ISO String
