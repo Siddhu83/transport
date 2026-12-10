@@ -91,11 +91,11 @@ export async function processTelemetryPing(
     };
   }
 
-  // Guard 2: GPS Accuracy Filtering (If accuracy > 35m, drop coordinate to prevent map jitter)
-  if (pingAccuracy > 35) {
+  // Guard 2: GPS Accuracy Filtering (Drop coarse >100m cell-tower fixes while allowing typical 35-100m A-GPS/indoor locks)
+  if (pingAccuracy > 100) {
     return {
       status: IngestionStatus.LOW_ACCURACY_DROPPED,
-      message: 'Coordinate dropped from spatial index due to low GPS accuracy (>35m)',
+      message: 'Coordinate dropped from spatial index due to low GPS accuracy (>100m)',
       busId: ping.busId,
     };
   }
