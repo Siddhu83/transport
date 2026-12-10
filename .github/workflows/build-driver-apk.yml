@@ -12,6 +12,14 @@ on:
         description: 'Optional default backend API base URL (e.g. https://your-backend.onrender.com/api/v1)'
         required: false
         default: ''
+      version_code:
+        description: 'Optional Android versionCode integer (defaults to GitHub run number)'
+        required: false
+        default: ''
+      version_name:
+        description: 'Optional Android versionName string (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
 
 jobs:
   build-android-apk:
@@ -43,8 +51,15 @@ jobs:
           VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || '/api/v1' }}
         run: npm run build
 
-      - name: Initialize Capacitor Android project and preserve native sources
+      - name: Initialize Capacitor Android project and configure native build
         working-directory: DRIVER_APP
+        env:
+          VERSION_CODE: ${{ github.event.inputs.version_code || github.run_number }}
+          VERSION_NAME: ${{ github.event.inputs.version_name || '1.0.0' }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p /tmp/driver-native-src
           cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.custom.xml
@@ -54,20 +69,61 @@ jobs:
           cp /tmp/AndroidManifest.custom.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/java/com/transitsystem/driver
           cp /tmp/driver-native-src/* android/app/src/main/java/com/transitsystem/driver/
-          node << 'EOF'
+
+          has_signing=false
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+            has_signing=true
+          fi
+
+          HAS_SIGNING=$has_signing node << 'EOF'
             const fs = require('fs');
             const p = 'android/app/build.gradle';
             let g = fs.readFileSync(p, 'utf8');
-            const extra = [
+
+            const versionCode = Number.parseInt(process.env.VERSION_CODE || '1', 10) || 1;
+            const versionName = process.env.VERSION_NAME || '1.0.0';
+            g = g.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            g = g.replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`);
+
+            const extraDeps = [
               '    implementation "com.google.android.gms:play-services-location:21.3.0"',
               '    implementation "com.squareup.okhttp3:okhttp:4.12.0"'
             ].join('\n');
             if (!g.includes('play-services-location')) {
-              g = g.replace("implementation project(':capacitor-android')", "implementation project(':capacitor-android')\n" + extra);
-              fs.writeFileSync(p, g, 'utf8');
+              g = g.replace("implementation project(':capacitor-android')", "implementation project(':capacitor-android')\n" + extraDeps);
+            }
+
+            if (process.env.HAS_SIGNING === 'true') {
+              const signingBlock = [
+                '    signingConfigs {',
+                '        release {',
+                '            storeFile file("release.keystore")',
+                '            storePassword System.getenv("KEYSTORE_PASS")',
+                '            keyAlias System.getenv("KEY_ALIAS")',
+                '            keyPassword System.getenv("KEY_PASS")',
+                '        }',
+                '    }',
+              ].join('\n');
+              g = g.replace('    buildTypes {', signingBlock + '\n    buildTypes {');
+              g = g.replace(
+                '        release {\n            minifyEnabled false',
+                '        release {\n            signingConfig signingConfigs.release\n            minifyEnabled true'
+              );
+            }
+            fs.writeFileSync(p, g, 'utf8');
+
+            const pgPath = 'android/app/proguard-rules.pro';
+            const pgExisting = fs.existsSync(pgPath) ? fs.readFileSync(pgPath, 'utf8') : '';
+            const pgCustom = '\n-keep class com.transitsystem.driver.** { *; }\n';
+            if (!pgExisting.includes('com.transitsystem.driver.**')) {
+              fs.writeFileSync(pgPath, pgExisting + pgCustom, 'utf8');
             }
           EOF
+
           npx cap sync android
+          echo "has_signing=$has_signing" >> "$GITHUB_OUTPUT"
+        id: android_prep
 
       - name: Build Debug APK
         working-directory: DRIVER_APP/android
@@ -75,9 +131,35 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload downloadable Driver APK
+      - name: Build Signed Release APK & AAB (when keystore secrets configured)
+        if: steps.android_prep.outputs.has_signing == 'true'
+        working-directory: DRIVER_APP/android
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Upload downloadable Debug APK
         uses: actions/upload-artifact@v7
         with:
           name: anits-driver-console-debug-apk
           path: DRIVER_APP/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Signed Release APK
+        if: steps.android_prep.outputs.has_signing == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: anits-driver-console-release-apk
+          path: DRIVER_APP/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload Signed Play Store AAB
+        if: steps.android_prep.outputs.has_signing == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: anits-driver-console-release-aab
+          path: DRIVER_APP/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
