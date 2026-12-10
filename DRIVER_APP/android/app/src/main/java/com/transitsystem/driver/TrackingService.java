@@ -26,6 +26,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.Granularity;
 import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationResult;
@@ -251,6 +252,7 @@ public class TrackingService extends Service {
         };
 
         LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
+                .setGranularity(Granularity.GRANULARITY_FINE)
                 .setMinUpdateIntervalMillis(3000L)
                 .setMaxUpdateDelayMillis(5000L)
                 .build();
@@ -258,7 +260,8 @@ public class TrackingService extends Service {
         try {
             fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper());
             fusedLocationClient.getLastLocation().addOnSuccessListener(loc -> {
-                if (loc != null && lastGpsFixAtMs == 0L) {
+                if (loc != null && lastGpsFixAtMs == 0L
+                        && (System.currentTimeMillis() - loc.getTime()) <= 30_000L) {
                     recordLocation(loc);
                 }
             });
@@ -349,7 +352,7 @@ public class TrackingService extends Service {
                 ? ((Math.round(loc.getBearing()) % 360) + 360) % 360
                 : 0;
         int accuracyMeters = loc.hasAccuracy()
-                ? Math.min(100, Math.max(0, Math.round(loc.getAccuracy())))
+                ? Math.min(500, Math.max(0, Math.round(loc.getAccuracy())))
                 : 5;
 
         lastGpsFixAtMs = System.currentTimeMillis();
@@ -428,7 +431,7 @@ public class TrackingService extends Service {
             obj.put("longitude", lng);
             obj.put("speed", Math.min(140, Math.max(0, speed)));
             obj.put("heading", ((heading % 360) + 360) % 360);
-            obj.put("accuracy", Math.min(100, Math.max(0, accuracy)));
+            obj.put("accuracy", Math.min(500, Math.max(0, accuracy)));
             obj.put("passengerCount", Math.min(55, Math.max(0, passengerCount)));
             obj.put("status", status);
             obj.put("timestamp", System.currentTimeMillis());
@@ -462,7 +465,13 @@ public class TrackingService extends Service {
 
         try (Response res = httpClient.newCall(req).execute()) {
             String respText = res.body() != null ? res.body().string() : "";
-            if (res.isSuccessful()) {
+            if (res.code() == 204) {
+                int acc = prefs.getInt("currentAccuracy", 0);
+                prefs.edit()
+                        .putBoolean("isOnline", true)
+                        .putString("lastError", "Low GPS accuracy (" + acc + "m) — coordinate skipped; move toward open sky.")
+                        .apply();
+            } else if (res.isSuccessful()) {
                 int count = prefs.getInt("totalPingsEmitted", 0) + 1;
                 SharedPreferences.Editor ed = prefs.edit()
                         .putInt("totalPingsEmitted", count)
