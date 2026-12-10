@@ -1,6 +1,7 @@
 import React, { Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   AlertTriangle,
   Wifi,
@@ -14,8 +15,14 @@ import {
   Check,
   Server,
 } from 'lucide-react';
-import { requestBatteryExemption } from './services/batteryOptimization';
+import { checkBatteryOptimizations, requestBatteryExemption } from './services/batteryOptimization';
 import { trackingDaemon, TrackingDaemonState } from './services/trackingDaemon';
+import {
+  triggerLightTap,
+  triggerMediumImpact,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from './services/haptics';
 import { AuthService, AuthSession, DelegationActiveStatus } from './services/auth';
 import { ConsoleCard } from './components/console/ConsoleCard';
 import { DriverHeader } from './components/console/DriverHeader';
@@ -168,9 +175,19 @@ export const App: React.FC = () => {
     isRunning: daemonState.isRunning,
   };
 
-  // Native Capacitor mobile lifecycle hooks: hardware back button, resume ping flush, and deep-link claims
+  // Native Capacitor mobile lifecycle hooks: status bar styling, battery check, back button, resume flush & deep links
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
+
+    StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
+    if (Capacitor.getPlatform() === 'android') {
+      StatusBar.setBackgroundColor({ color: '#0a0e14' }).catch(() => {});
+      checkBatteryOptimizations()
+        .then((isExempted) => {
+          setBatteryStatus(isExempted ? 'Doze Exempted' : 'Exemption Recommended');
+        })
+        .catch(() => {});
+    }
 
     const claimFromUrl = async (urlStr: string) => {
       try {
@@ -547,6 +564,7 @@ export const App: React.FC = () => {
   };
 
   const handlePassengerChange = (delta: number) => {
+    triggerLightTap();
     const maxCapacity = session?.user?.capacity || 55;
     setPassengerCount((prev) => {
       const next = Math.max(0, Math.min(maxCapacity, prev + delta));
@@ -564,8 +582,10 @@ export const App: React.FC = () => {
     }
 
     if (daemonState.isRunning) {
+      triggerLightTap();
       await trackingDaemon.stopTracking();
     } else {
+      triggerMediumImpact();
       const busId = session.user.assignedBusId || '11111111-1111-4111-8111-111111111111';
       const routeId = session.user.assignedRouteId || 'a1111111-1111-4111-8111-111111111111';
 
@@ -626,9 +646,7 @@ export const App: React.FC = () => {
         setSosHoldProgress(0);
 
         // Haptic feedback trigger on completion
-        if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-          navigator.vibrate([100, 50, 150]);
-        }
+        triggerWarningHaptic();
 
         // Auto pre-select passenger band matching current passenger load
         setSelectedBand(getBandForPassengerCount(passengerCount));
@@ -673,6 +691,7 @@ export const App: React.FC = () => {
       trackingDaemon.setEmergencyStatus(true);
       setDaemonState(trackingDaemon.getState());
       setIsSosModalOpen(false);
+      triggerSuccessHaptic();
     } catch (err: any) {
       console.error('Failed to trigger SOS:', err);
     } finally {
