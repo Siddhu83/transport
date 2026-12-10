@@ -42,6 +42,7 @@ export interface DriverTelemetryPlugin {
   updateState(options: NativeUpdateStateOptions): Promise<{ updated: boolean }>;
   flushNow(): Promise<{ flushed: boolean }>;
   getStatus(): Promise<NativeTelemetryStatus>;
+  setKeepAwake(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   checkBatteryOptimization(): Promise<{ isExempted: boolean }>;
   requestBatteryExemption(): Promise<{ isExempted: boolean; prompted: boolean }>;
 }
