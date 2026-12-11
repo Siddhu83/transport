@@ -141,12 +141,15 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         capacity: request.user.capacity ?? undefined,
       });
 
+      reply.header('X-Server-Time', String(Date.now()));
+
       switch (result.status) {
         case IngestionStatus.CLOCK_DRIFT_REJECTED:
           return reply.code(400).send({
             statusCode: 400,
             error: 'Bad Request',
             message: result.message,
+            serverTimestamp: Date.now(),
           });
 
         case IngestionStatus.LOW_ACCURACY_DROPPED:
