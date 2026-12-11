@@ -18,6 +18,11 @@ import {
 import { checkBatteryOptimizations, requestBatteryExemption } from './services/batteryOptimization';
 import { trackingDaemon, TrackingDaemonState } from './services/trackingDaemon';
 import {
+  DriverTelemetry,
+  isNativeAndroidPlatform,
+  LocationReadinessStatus,
+} from './services/nativeBridge';
+import {
   triggerLightTap,
   triggerMediumImpact,
   triggerSuccessHaptic,
@@ -32,6 +37,7 @@ import { PassengerLoadCard } from './components/console/PassengerLoadCard';
 import { TelematicsCard } from './components/console/TelematicsCard';
 import { ActiveSosCard, SosConfirmModal, SosTriggerCard } from './components/console/SosCard';
 import { ServerConfigModal } from './components/console/ServerConfigModal';
+import { GpsReadinessBanner } from './components/console/GpsReadinessBanner';
 import { RouteManifest } from './types/route';
 import { ENDPOINTS, getApiBaseUrl } from './config/api';
 
@@ -70,6 +76,7 @@ export const App: React.FC = () => {
   // Tracking Daemon State
   const [daemonState, setDaemonState] = useState<TrackingDaemonState>(trackingDaemon.getState());
   const [batteryStatus, setBatteryStatus] = useState<string>('Exemption Ready');
+  const [locationReadiness, setLocationReadiness] = useState<LocationReadinessStatus | null>(null);
   const [passengerCount, setPassengerCount] = useState<number>(38);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -175,6 +182,89 @@ export const App: React.FC = () => {
     isRunning: daemonState.isRunning,
   };
 
+  const refreshLocationReadiness = useCallback(async () => {
+    if (isNativeAndroidPlatform()) {
+      try {
+        const status = await DriverTelemetry.checkLocationReadiness();
+        setLocationReadiness(status);
+        setBatteryStatus(status.isBatteryExempted ? 'Doze Exempted' : 'Exemption Recommended');
+      } catch {}
+      return;
+    }
+
+    // Browser / PWA readiness fallback
+    if (typeof navigator !== 'undefined' && 'permissions' in navigator) {
+      try {
+        const perm = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+        const granted = perm.state === 'granted';
+        const denied = perm.state === 'denied';
+        setLocationReadiness({
+          hasFineLocation: granted,
+          hasCoarseLocation: granted,
+          hasBackgroundLocation: true,
+          hasPostNotifications: true,
+          isGpsEnabled: !denied,
+          isBatteryExempted: true,
+          promptedGps: false,
+          ready: granted,
+        });
+      } catch {}
+    }
+  }, []);
+
+  const handleRequestLocationReady = useCallback(async () => {
+    if (isNativeAndroidPlatform()) {
+      try {
+        const status = await DriverTelemetry.ensureLocationReady();
+        setLocationReadiness(status);
+        setBatteryStatus(status.isBatteryExempted ? 'Doze Exempted' : 'Exemption Recommended');
+      } catch {}
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        () => {
+          refreshLocationReadiness();
+        },
+        () => {
+          refreshLocationReadiness();
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+  }, [refreshLocationReadiness]);
+
+  // Proactive startup Location Permission + GPS toggle pre-flight (Uber/Rapido pattern)
+  useEffect(() => {
+    if (isNativeAndroidPlatform()) {
+      handleRequestLocationReady();
+    } else if (typeof navigator !== 'undefined' && 'permissions' in navigator && 'geolocation' in navigator) {
+      navigator.permissions
+        .query({ name: 'geolocation' as PermissionName })
+        .then((perm) => {
+          if (perm.state === 'prompt') {
+            navigator.geolocation.getCurrentPosition(
+              () => refreshLocationReadiness(),
+              () => refreshLocationReadiness(),
+              { enableHighAccuracy: true, timeout: 8000 }
+            );
+          } else {
+            refreshLocationReadiness();
+          }
+        })
+        .catch(() => {});
+    }
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshLocationReadiness();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [handleRequestLocationReady, refreshLocationReadiness]);
+
   // Native Capacitor mobile lifecycle hooks: status bar styling, battery check, back button, resume flush & deep links
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -223,9 +313,16 @@ export const App: React.FC = () => {
     });
 
     const statePromise = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive && nativeUiStateRef.current.isRunning) {
-        trackingDaemon.flushAndSyncNow().then(() => setDaemonState(trackingDaemon.getState()));
+      if (isActive) {
+        refreshLocationReadiness();
+        if (nativeUiStateRef.current.isRunning) {
+          trackingDaemon.flushAndSyncNow().then(() => setDaemonState(trackingDaemon.getState()));
+        }
       }
+    });
+
+    const resumePromise = CapacitorApp.addListener('resume', () => {
+      refreshLocationReadiness();
     });
 
     const urlPromise = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
@@ -235,6 +332,7 @@ export const App: React.FC = () => {
     return () => {
       backPromise.then((h) => h.remove()).catch(() => {});
       statePromise.then((h) => h.remove()).catch(() => {});
+      resumePromise.then((h) => h.remove()).catch(() => {});
       urlPromise.then((h) => h.remove()).catch(() => {});
     };
   }, []);
@@ -865,6 +963,13 @@ export const App: React.FC = () => {
             </ConsoleCard>
           )}
 
+          <GpsReadinessBanner
+            readiness={locationReadiness}
+            onEnableLocation={handleRequestLocationReady}
+            onOpenSettings={() => DriverTelemetry.openAppSettings().catch(() => {})}
+            showBackgroundPrompt={false}
+          />
+
           <ConsoleCard
             title="Captain Authentication"
             icon={<Lock className="w-3.5 h-3.5 text-blue-400" />}
@@ -976,6 +1081,13 @@ export const App: React.FC = () => {
         className="max-w-md mx-auto px-4 pt-4 space-y-3.5"
         style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 1rem) + 2rem)' }}
       >
+        <GpsReadinessBanner
+          readiness={locationReadiness}
+          onEnableLocation={handleRequestLocationReady}
+          onOpenSettings={() => DriverTelemetry.openAppSettings().catch(() => {})}
+          showBackgroundPrompt={true}
+        />
+
         {user.isDelegated && (
           <ConsoleCard tone="warning">
             <div className="flex items-center justify-between gap-3">
