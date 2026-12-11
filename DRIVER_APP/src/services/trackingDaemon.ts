@@ -209,9 +209,9 @@ export class ForegroundTrackingDaemon {
     // Dual-Mode Switch: Delegate lock-screen survival GPS & HTTP loop to native Android ForegroundService
     if (isNativeAndroidPlatform() && !config.forceSimulatedGps) {
       try {
-        await Geolocation.requestPermissions();
+        await DriverTelemetry.ensureLocationReady();
       } catch (err) {
-        console.warn('Capacitor location permission prompt skipped/failed:', err);
+        console.warn('Native location readiness prompt skipped/failed:', err);
       }
 
       try {
