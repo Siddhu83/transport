@@ -1,30 +1,26 @@
 import React from 'react';
-import { Maximize2, Minimize2, LogOut, Server } from 'lucide-react';
+import { LogOut, Server } from 'lucide-react';
 
 export interface DriverHeaderProps {
   driverName: string;
   vehicleLabel: string;
   routeNumber: string;
   isDelegated?: boolean;
-  isFullscreen: boolean;
   headerTopPadding: string;
-  onToggleFullscreen: () => void;
   onOpenServerConfig?: () => void;
   onLogout: () => void;
 }
 
 /**
- * Minimal cab-console top bar: keeps vehicle badge, driver name, and route
- * readable on narrow viewports with only essential global window controls.
+ * Minimal mobile-native cab console top bar: keeps vehicle badge, driver name,
+ * and route readable on narrow viewports with essential controls only.
  */
 export const DriverHeader: React.FC<DriverHeaderProps> = ({
   driverName,
   vehicleLabel,
   routeNumber,
   isDelegated = false,
-  isFullscreen,
   headerTopPadding,
-  onToggleFullscreen,
   onOpenServerConfig,
   onLogout,
 }) => {
@@ -65,16 +61,6 @@ export const DriverHeader: React.FC<DriverHeaderProps> = ({
               <Server className="w-4 h-4" />
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            className="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
 
           <button
             type="button"
