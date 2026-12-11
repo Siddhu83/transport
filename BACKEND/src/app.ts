@@ -25,6 +25,7 @@ export function buildApp() {
   app.register(cors, {
     origin: true,
     credentials: true,
+    exposedHeaders: ['X-Server-Time'],
   });
 
   // Register JWT
