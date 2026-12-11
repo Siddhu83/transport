@@ -4,7 +4,7 @@ import { prisma } from '../../infrastructure/prisma.js';
 
 export async function healthRoutes(fastify: FastifyInstance) {
   // Liveness probe
-  fastify.get('/healthz', async () => ({ status: 'alive' }));
+  fastify.get('/healthz', async () => ({ status: 'alive', serverTimestamp: Date.now() }));
 
   // Readiness probe verifying dependencies
   fastify.get('/readyz', async (_request, reply) => {
