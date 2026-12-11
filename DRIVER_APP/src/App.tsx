@@ -78,7 +78,6 @@ export const App: React.FC = () => {
   const [batteryStatus, setBatteryStatus] = useState<string>('Exemption Ready');
   const [locationReadiness, setLocationReadiness] = useState<LocationReadinessStatus | null>(null);
   const [passengerCount, setPassengerCount] = useState<number>(38);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   // SOS Breakdown & Press-and-Hold State (Sprint 9 Requirement)
   const [isHoldingSos, setIsHoldingSos] = useState<boolean>(false);
@@ -569,21 +568,6 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [activeIncident]);
 
-  // Fullscreen Synchronizer (Handles Esc key, back gesture, and programmatic toggles)
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      const active = Boolean(document.fullscreenElement);
-      setIsFullscreen(active);
-      document.documentElement.setAttribute('data-fullscreen', active ? 'true' : 'false');
-    };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-    return () => {
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
-    };
-  }, []);
-
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
@@ -697,28 +681,6 @@ export const App: React.FC = () => {
       });
     }
     setDaemonState(trackingDaemon.getState());
-  };
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement
-        .requestFullscreen()
-        .then(() => {
-          setIsFullscreen(true);
-          document.documentElement.setAttribute('data-fullscreen', 'true');
-        })
-        .catch(() => { });
-    } else {
-      if (document.exitFullscreen) {
-        document
-          .exitFullscreen()
-          .then(() => {
-            setIsFullscreen(false);
-            document.documentElement.setAttribute('data-fullscreen', 'false');
-          })
-          .catch(() => { });
-      }
-    }
   };
 
   // ---------------------------------------------------------------------------
@@ -1057,10 +1019,8 @@ export const App: React.FC = () => {
     name: routeManifest?.name || user.routeName || 'No Active Corridor',
   };
 
-  // Dynamic header top padding accounting for notch and fullscreen mode
-  const headerTopPadding = isFullscreen
-    ? 'calc(max(env(safe-area-inset-top, 0px), 1.5rem) + 0.5rem)'
-    : 'calc(max(env(safe-area-inset-top, 0px), 0.5rem) + 0.5rem)';
+  // Safe-area header top padding tailored for mobile status bars & punch-hole cutouts
+  const headerTopPadding = 'calc(max(env(safe-area-inset-top, 0px), 0.75rem) + 0.35rem)';
 
   return (
     <div className="min-h-screen bg-[#0a0e14] text-slate-100 font-sans pb-16 selection:bg-blue-500/30 selection:text-blue-200">
@@ -1069,9 +1029,7 @@ export const App: React.FC = () => {
         vehicleLabel={user.licensePlate || user.busNumber || 'UNASSIGNED'}
         routeNumber={activeCorridor.routeNumber}
         isDelegated={Boolean(user.isDelegated)}
-        isFullscreen={isFullscreen}
         headerTopPadding={headerTopPadding}
-        onToggleFullscreen={toggleFullscreen}
         onOpenServerConfig={() => setIsServerModalOpen(true)}
         onLogout={handleLogout}
       />
@@ -1250,7 +1208,6 @@ export const App: React.FC = () => {
       {/* ----------------------------------------------------------------------- */}
       <SosConfirmModal
         isOpen={isSosModalOpen}
-        isFullscreen={isFullscreen}
         selectedBand={selectedBand}
         selectedReason={selectedReason}
         sosNotes={sosNotes}
