@@ -102,6 +102,7 @@ export class ForegroundTrackingDaemon {
   private capacitorWatchId: string | null = null;
   private isNativeServiceActive = false;
   private nativeBufferedCount = 0;
+  private serverClockOffsetMs = 0;
   private currentSpeed = 0;
   private currentHeading = 0;
   private currentPassengerCount = 38;
@@ -627,15 +628,18 @@ export class ForegroundTrackingDaemon {
     await this.sendOrBufferPing(ping);
   }
 
-  private async sendOrBufferPing(rawPing: TelemetryPingData): Promise<void> {
+  private async sendOrBufferPing(rawPing: TelemetryPingData, allowClockRetry = true): Promise<void> {
     if (!this.config) return;
 
-    const ping = sanitizePing(rawPing);
+    const calibratedPing = sanitizePing({
+      ...rawPing,
+      timestamp: new Date(Date.now() + this.serverClockOffsetMs).toISOString(),
+    });
 
     // If offline, enqueue into FIFO buffer directly
     if (!navigator.onLine) {
       this.isOnline = false;
-      this.telemetryBuffer.enqueue(ping);
+      this.telemetryBuffer.enqueue(calibratedPing);
       console.warn(`📶 Offline. Enqueued telemetry ping to buffer (Capacity: ${this.telemetryBuffer.size()}/20)`);
       return;
     }
@@ -649,8 +653,16 @@ export class ForegroundTrackingDaemon {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.config.authToken}`,
         },
-        body: JSON.stringify(ping),
+        body: JSON.stringify(calibratedPing),
       });
+
+      const serverHeader = res.headers.get('X-Server-Time');
+      if (serverHeader) {
+        const parsedServerMs = Number.parseInt(serverHeader, 10);
+        if (Number.isFinite(parsedServerMs)) {
+          this.serverClockOffsetMs = parsedServerMs - Date.now();
+        }
+      }
 
       if (res.status === 204) {
         this.isOnline = true;
@@ -680,6 +692,14 @@ export class ForegroundTrackingDaemon {
         }
       } else {
         const errBody = await res.json().catch(() => null);
+        if (errBody && typeof errBody.serverTimestamp === 'number' && Number.isFinite(errBody.serverTimestamp)) {
+          this.serverClockOffsetMs = errBody.serverTimestamp - Date.now();
+          if (allowClockRetry && res.status === 400) {
+            await this.sendOrBufferPing(rawPing, false);
+            return;
+          }
+        }
+
         const serverMsg = errBody?.message || `Telemetry rejected (${res.status})`;
 
         if (res.status === 401) {
@@ -688,7 +708,7 @@ export class ForegroundTrackingDaemon {
           this.lastError = serverMsg;
         } else {
           this.lastError = serverMsg;
-          this.telemetryBuffer.enqueue(ping);
+          this.telemetryBuffer.enqueue(calibratedPing);
         }
         console.warn(`Daemon Telemetry ping refused (${res.status}): ${serverMsg}`);
       }
@@ -696,7 +716,7 @@ export class ForegroundTrackingDaemon {
       console.error('Daemon Telemetry network error. Enqueuing to buffer:', err);
       this.isOnline = false;
       this.lastError = 'Network unreachable — buffering telemetry offline.';
-      this.telemetryBuffer.enqueue(ping);
+      this.telemetryBuffer.enqueue(calibratedPing);
     }
   }
 
