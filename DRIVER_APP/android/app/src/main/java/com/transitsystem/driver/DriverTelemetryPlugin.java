@@ -3,8 +3,10 @@ package com.transitsystem.driver;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -13,21 +15,43 @@ import android.view.WindowManager;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.location.LocationManagerCompat;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.google.android.gms.common.api.ResolvableApiException;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.LocationSettingsRequest;
+import com.google.android.gms.location.Priority;
 
 /**
- * Capacitor Plugin exposing native Foreground TrackingService controls
- * and real Android Doze Mode Battery Optimization inspection/prompting.
+ * Capacitor Plugin exposing native Foreground TrackingService controls,
+ * proactive location/GPS readiness prompts, and Doze Mode battery optimization checks.
  */
-@CapacitorPlugin(name = "DriverTelemetry")
+@CapacitorPlugin(
+        name = "DriverTelemetry",
+        permissions = {
+                @Permission(
+                        strings = {
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                Manifest.permission.ACCESS_FINE_LOCATION
+                        },
+                        alias = DriverTelemetryPlugin.ALIAS_LOCATION
+                )
+        }
+)
 public class DriverTelemetryPlugin extends Plugin {
 
+    static final String ALIAS_LOCATION = "location";
     private static final int REQ_NOTIF_PERMISSION = 4108;
+    private static final int REQ_GPS_SETTINGS = 4109;
 
     @PluginMethod
     public void startService(PluginCall call) {
@@ -217,6 +241,127 @@ public class DriverTelemetryPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("enabled", enabled);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void checkLocationReadiness(PluginCall call) {
+        call.resolve(buildReadinessObject(false));
+    }
+
+    @PluginMethod
+    public void ensureLocationReady(PluginCall call) {
+        // Always prompt OS location permission first even if device GPS toggle is currently OFF
+        if (getPermissionState(ALIAS_LOCATION) != PermissionState.GRANTED) {
+            requestPermissionForAlias(ALIAS_LOCATION, call, "onLocationPermissionResult");
+            return;
+        }
+        ensureGpsEnabledOrPrompt(call);
+    }
+
+    @PermissionCallback
+    private void onLocationPermissionResult(PluginCall call) {
+        if (getPermissionState(ALIAS_LOCATION) == PermissionState.GRANTED) {
+            ensureGpsEnabledOrPrompt(call);
+        } else {
+            call.resolve(buildReadinessObject(false));
+        }
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        if (getActivity() != null) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+                getActivity().startActivity(intent);
+            } catch (Exception ignored) {
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", true);
+        call.resolve(ret);
+    }
+
+    private void ensureGpsEnabledOrPrompt(PluginCall call) {
+        if (isLocationServicesEnabled()) {
+            call.resolve(buildReadinessObject(false));
+            return;
+        }
+
+        if (getActivity() == null) {
+            call.resolve(buildReadinessObject(false));
+            return;
+        }
+
+        LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
+                .build();
+        LocationSettingsRequest settingsRequest = new LocationSettingsRequest.Builder()
+                .addLocationRequest(request)
+                .setAlwaysShow(true)
+                .build();
+
+        LocationServices.getSettingsClient(getActivity())
+                .checkLocationSettings(settingsRequest)
+                .addOnSuccessListener(response -> call.resolve(buildReadinessObject(false)))
+                .addOnFailureListener(err -> {
+                    boolean prompted = false;
+                    if (err instanceof ResolvableApiException && getActivity() != null) {
+                        try {
+                            ((ResolvableApiException) err).startResolutionForResult(getActivity(), REQ_GPS_SETTINGS);
+                            prompted = true;
+                        } catch (IntentSender.SendIntentException sendErr) {
+                            prompted = openLocationSourceSettingsFallback();
+                        }
+                    } else {
+                        prompted = openLocationSourceSettingsFallback();
+                    }
+                    call.resolve(buildReadinessObject(prompted));
+                });
+    }
+
+    private boolean openLocationSourceSettingsFallback() {
+        if (getActivity() == null) return false;
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isLocationServicesEnabled() {
+        try {
+            LocationManager lm = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+            return lm != null && LocationManagerCompat.isLocationEnabled(lm);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private JSObject buildReadinessObject(boolean promptedGps) {
+        Context ctx = getContext();
+        boolean hasFine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean hasCoarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean hasBg = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                || ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean hasNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean gpsEnabled = isLocationServicesEnabled();
+
+        JSObject ret = new JSObject();
+        ret.put("hasFineLocation", hasFine);
+        ret.put("hasCoarseLocation", hasCoarse);
+        ret.put("hasBackgroundLocation", hasBg);
+        ret.put("hasPostNotifications", hasNotif);
+        ret.put("isGpsEnabled", gpsEnabled);
+        ret.put("isBatteryExempted", isIgnoringBatteryOptimizations());
+        ret.put("promptedGps", promptedGps);
+        ret.put("ready", (hasFine || hasCoarse) && gpsEnabled);
+        return ret;
     }
 
     @PluginMethod
