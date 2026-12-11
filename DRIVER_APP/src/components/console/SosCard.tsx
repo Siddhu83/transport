@@ -161,7 +161,6 @@ export const SosTriggerCard: React.FC<SosTriggerCardProps> = ({
 
 export interface SosConfirmModalProps {
   isOpen: boolean;
-  isFullscreen: boolean;
   selectedBand: PassengerBand;
   selectedReason: SosReason;
   sosNotes: string;
@@ -190,11 +189,10 @@ const SOS_REASONS: SosReason[] = [
 
 /**
  * Viewport-bounded SOS breakdown confirmation modal with fixed header/footer
- * and internal scroll body so it fits cleanly in both regular and fullscreen mobile views.
+ * and internal scroll body sized cleanly for mobile screens.
  */
 export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
   isOpen,
-  isFullscreen,
   selectedBand,
   selectedReason,
   sosNotes,
@@ -211,9 +209,7 @@ export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
     <div
       className="fixed inset-0 z-50 h-dvh w-full flex items-center justify-center bg-slate-950/85 backdrop-blur-md"
       style={{
-        paddingTop: isFullscreen
-          ? 'calc(max(env(safe-area-inset-top, 0px), 1rem) + 0.5rem)'
-          : 'max(env(safe-area-inset-top, 0px), 0.75rem)',
+        paddingTop: 'max(env(safe-area-inset-top, 0px), 0.75rem)',
         paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)',
         paddingLeft: 'max(env(safe-area-inset-left, 0px), 0.75rem)',
         paddingRight: 'max(env(safe-area-inset-right, 0px), 0.75rem)',
