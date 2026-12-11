@@ -36,6 +36,17 @@ export interface NativeTelemetryStatus {
   lastError?: string;
 }
 
+export interface LocationReadinessStatus {
+  hasFineLocation: boolean;
+  hasCoarseLocation: boolean;
+  hasBackgroundLocation: boolean;
+  hasPostNotifications: boolean;
+  isGpsEnabled: boolean;
+  isBatteryExempted: boolean;
+  promptedGps: boolean;
+  ready: boolean;
+}
+
 export interface DriverTelemetryPlugin {
   startService(options: NativeStartOptions): Promise<{ started: boolean }>;
   stopService(): Promise<{ stopped: boolean }>;
@@ -43,6 +54,9 @@ export interface DriverTelemetryPlugin {
   flushNow(): Promise<{ flushed: boolean }>;
   getStatus(): Promise<NativeTelemetryStatus>;
   setKeepAwake(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  checkLocationReadiness(): Promise<LocationReadinessStatus>;
+  ensureLocationReady(): Promise<LocationReadinessStatus>;
+  openAppSettings(): Promise<{ opened: boolean }>;
   checkBatteryOptimization(): Promise<{ isExempted: boolean }>;
   requestBatteryExemption(): Promise<{ isExempted: boolean; prompted: boolean }>;
 }
