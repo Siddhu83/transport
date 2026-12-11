@@ -434,7 +434,8 @@ public class TrackingService extends Service {
             obj.put("accuracy", Math.min(500, Math.max(0, accuracy)));
             obj.put("passengerCount", Math.min(55, Math.max(0, passengerCount)));
             obj.put("status", status);
-            obj.put("timestamp", System.currentTimeMillis());
+            long offsetMs = prefs.getLong("serverClockOffsetMs", 0L);
+            obj.put("timestamp", System.currentTimeMillis() + offsetMs);
             return obj;
         } catch (Exception e) {
             return null;
@@ -442,6 +443,35 @@ public class TrackingService extends Service {
     }
 
     private void sendOrBufferPing(SharedPreferences prefs, JSONObject ping) {
+        sendOrBufferPing(prefs, ping, true);
+    }
+
+    private void syncClockFromResponse(SharedPreferences prefs, Response res, String respText) {
+        try {
+            String headerVal = res.header("X-Server-Time");
+            if (headerVal != null && !headerVal.isEmpty()) {
+                long serverMs = Long.parseLong(headerVal.trim());
+                long offsetMs = serverMs - System.currentTimeMillis();
+                prefs.edit().putLong("serverClockOffsetMs", offsetMs).apply();
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+
+        if (respText != null && !respText.isEmpty()) {
+            try {
+                JSONObject json = new JSONObject(respText);
+                if (json.has("serverTimestamp")) {
+                    long serverMs = json.getLong("serverTimestamp");
+                    long offsetMs = serverMs - System.currentTimeMillis();
+                    prefs.edit().putLong("serverClockOffsetMs", offsetMs).apply();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void sendOrBufferPing(SharedPreferences prefs, JSONObject ping, boolean allowClockRetry) {
         String pingEndpoint = prefs.getString("pingEndpoint", "");
         String authToken = prefs.getString("authToken", "");
         if (pingEndpoint == null || pingEndpoint.isEmpty() || authToken == null || authToken.isEmpty()) {
@@ -465,6 +495,8 @@ public class TrackingService extends Service {
 
         try (Response res = httpClient.newCall(req).execute()) {
             String respText = res.body() != null ? res.body().string() : "";
+            syncClockFromResponse(prefs, res, respText);
+
             if (res.code() == 204) {
                 int acc = prefs.getInt("currentAccuracy", 0);
                 prefs.edit()
@@ -494,7 +526,28 @@ public class TrackingService extends Service {
                 }
                 ed.apply();
             } else {
-                String err = "Server rejected ping (" + res.code() + ")";
+                // Auto-calibrate clock offset and retry once on 400 CLOCK_DRIFT_REJECTED
+                if (allowClockRetry && res.code() == 400 && prefs.contains("serverClockOffsetMs")) {
+                    try {
+                        long calibratedTs = System.currentTimeMillis() + prefs.getLong("serverClockOffsetMs", 0L);
+                        ping.put("timestamp", calibratedTs);
+                        sendOrBufferPing(prefs, ping, false);
+                        return;
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                String detail = "";
+                if (!respText.isEmpty()) {
+                    try {
+                        JSONObject errJson = new JSONObject(respText);
+                        detail = errJson.optString("message", "");
+                    } catch (Exception ignored) {
+                    }
+                }
+                String err = detail.isEmpty()
+                        ? "Server rejected ping (" + res.code() + ")"
+                        : "Server rejected ping (" + res.code() + "): " + detail;
                 prefs.edit().putString("lastError", err).apply();
                 if (res.code() >= 500 || res.code() == 429) {
                     enqueueOfflinePing(prefs, ping);
