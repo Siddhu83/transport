@@ -154,77 +154,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
       });
     }
 
-    const activeLocation = userLocationRef.current || userLocation || getCachedUserCoords();
-
-    // 2. User Location GeoJSON Source
-    if (!map.getSource('user-location-source')) {
-      map.addSource('user-location-source', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: activeLocation
-            ? [
-                {
-                  type: 'Feature',
-                  geometry: { type: 'Point', coordinates: activeLocation },
-                  properties: {},
-                },
-              ]
-            : [],
-        },
-      });
-    }
-
-    // 3. User Location Glow Layer
-    if (!map.getLayer('user-location-glow-layer')) {
-      map.addLayer({
-        id: 'user-location-glow-layer',
-        type: 'circle',
-        source: 'user-location-source',
-        paint: {
-          'circle-radius': 18,
-          'circle-color': '#f9d43fff',
-          'circle-opacity': 0.3,
-          'circle-blur': 0.6,
-        },
-      });
-    }
-
-    // 4. User Location Core Dot
-    if (!map.getLayer('user-location-dot-layer')) {
-      map.addLayer({
-        id: 'user-location-dot-layer',
-        type: 'circle',
-        source: 'user-location-source',
-        paint: {
-          'circle-radius': 6,
-          'circle-color': '#ee7e15ff',
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#ffc289ff',
-        },
-      });
-    }
-
-    // 5. User Location Label Layer
-    if (!map.getLayer('user-location-label-layer')) {
-      map.addLayer({
-        id: 'user-location-label-layer',
-        type: 'symbol',
-        source: 'user-location-source',
-        layout: {
-          'text-field': 'You',
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-          'text-size': 10,
-          'text-offset': [0, 1.4],
-          'text-anchor': 'top',
-        },
-        paint: {
-          'text-color': '#facc15',
-          'text-halo-color': currentTheme === 'dark' ? '#09090b' : '#ffffff',
-          'text-halo-width': 2,
-        },
-      });
-    }
 
     // 6. Buses Glow Layer
     if (!map.getLayer('buses-glow-layer')) {
@@ -412,25 +341,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         source.setData(geoJsonData);
       }
 
-      const activeCoords = userLocationRef.current || userLocation || getCachedUserCoords();
-      if (activeCoords) {
-        const userSource = mapRef.current.getSource('user-location-source') as maplibregl.GeoJSONSource;
-        if (userSource) {
-          userSource.setData({
-            type: 'FeatureCollection',
-            features: [
-              {
-                type: 'Feature',
-                geometry: {
-                  type: 'Point',
-                  coordinates: activeCoords,
-                },
-                properties: {},
-              },
-            ],
-          });
-        }
-      }
     };
 
     mapRef.current.once('style.load', rehydrate);
@@ -467,22 +377,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         } catch {}
 
         if (targetMap) {
-          const userSource = targetMap.getSource('user-location-source') as maplibregl.GeoJSONSource;
-          if (userSource) {
-            userSource.setData({
-              type: 'FeatureCollection',
-              features: [
-                {
-                  type: 'Feature',
-                  geometry: {
-                    type: 'Point',
-                    coordinates: coords,
-                  },
-                  properties: {},
-                },
-              ],
-            });
-          }
 
           if (flyTo && (isManual || (!selectedBusId && !hasAutoFocusedFleetRef.current))) {
             targetMap.flyTo({
@@ -556,28 +450,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     }
   }, [geoJsonData, isLoaded]);
 
-  // Sync user location source when userLocation state updates or theme switches
-  useEffect(() => {
-    if (!mapRef.current || !isLoaded) return;
-    const activeCoords = userLocation || userLocationRef.current || getCachedUserCoords();
-    if (!activeCoords) return;
-    const userSource = mapRef.current.getSource('user-location-source') as maplibregl.GeoJSONSource;
-    if (userSource) {
-      userSource.setData({
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            geometry: {
-              type: 'Point',
-              coordinates: activeCoords,
-            },
-            properties: {},
-          },
-        ],
-      });
-    }
-  }, [userLocation, isLoaded, theme]);
 
   // Update selection highlight dynamically
   useEffect(() => {
