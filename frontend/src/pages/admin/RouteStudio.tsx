@@ -198,15 +198,16 @@ export const RouteStudio: React.FC = () => {
     // Interactive Map Click Handler to add Stops in Studio Mode
     map.on('click', (e) => {
       const { lng, lat } = e.lngLat;
-      const newStop: StudioStop = {
-        id: `stop-${Date.now().toString(36)}`,
-        name: `Stop ${stops.length + 1}`,
-        latitude: Number(lat.toFixed(6)),
-        longitude: Number(lng.toFixed(6)),
-        geofenceRadiusMeters: 50,
-      };
-
-      setStops((prev) => [...prev, newStop]);
+      setStops((prev) => [
+        ...prev,
+        {
+          id: `stop-${Date.now().toString(36)}`,
+          name: `Stop ${prev.length + 1}`,
+          latitude: Number(lat.toFixed(6)),
+          longitude: Number(lng.toFixed(6)),
+          geofenceRadiusMeters: 50,
+        },
+      ]);
     });
 
     return () => {
@@ -601,78 +602,81 @@ export const RouteStudio: React.FC = () => {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden select-none bg-[#0b0f17] text-slate-100 font-sans flex">
+    <div className="relative w-screen h-screen overflow-hidden select-none bg-[#090d14] text-slate-100 font-sans flex">
       {/* 1. Left Studio Sidebar (420px Desktop Width) */}
-      <aside className="relative z-20 h-full w-[420px] shrink-0 border-r border-slate-800/80 bg-[#0b0f17]/95 backdrop-blur-2xl flex flex-col">
+      <aside className="relative z-20 h-full w-[420px] shrink-0 border-r border-slate-800 bg-[#101622] flex flex-col">
         {/* Header */}
-        <div className="p-4 border-b border-slate-800/80 space-y-3">
+        <div className="p-4 border-b border-slate-800 space-y-3">
           <div className="flex items-center justify-between">
             <button
+              type="button"
               onClick={() => navigate('/admin')}
-              className="text-xs font-semibold text-slate-400 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="text-xs font-medium text-slate-400 hover:text-slate-100 flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Control Tower</span>
             </button>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">
-              ROUTE STUDIO
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-400 border border-blue-500/25">
+              Corridor editor
             </span>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
-              <RouteIcon className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-[#161e2e] border border-slate-800 flex items-center justify-center text-blue-400 shrink-0">
+              <RouteIcon className="w-4 h-4" />
             </div>
-            <div>
-              <h1 className="text-sm font-black tracking-tight text-white">Corridor Ingestion Studio</h1>
-              <p className="text-[11px] text-slate-400">Draw stops or import Google My Maps KML</p>
+            <div className="min-w-0">
+              <h1 className="text-sm font-semibold tracking-tight text-slate-50">Route Studio</h1>
+              <p className="text-[11px] text-slate-400">Build stops or import KML / GPX tracks</p>
             </div>
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-900/80 rounded-xl border border-slate-800 text-xs font-bold">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[#090d14] rounded-lg border border-slate-800 text-xs font-medium">
             <button
+              type="button"
               onClick={() => setMode('STUDIO')}
-              className={`py-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
-                mode === 'STUDIO' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              className={`h-8 rounded-md transition-colors duration-150 cursor-pointer flex items-center justify-center gap-1.5 ${
+                mode === 'STUDIO' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               <MapPin className="w-3.5 h-3.5" />
-              <span>Interactive Studio</span>
+              <span>Interactive map</span>
             </button>
             <button
+              type="button"
               onClick={() => setMode('IMPORT')}
-              className={`py-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
-                mode === 'IMPORT' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              className={`h-8 rounded-md transition-colors duration-150 cursor-pointer flex items-center justify-center gap-1.5 ${
+                mode === 'IMPORT' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Import KML / GPX</span>
+              <span>Import file</span>
             </button>
           </div>
         </div>
 
         {/* Route Metadata Inputs */}
-        <div className="p-4 border-b border-slate-800/80 space-y-3 bg-slate-900/40 text-xs">
-          <div className="grid grid-cols-2 gap-2">
+        <div className="p-4 border-b border-slate-800 space-y-3 bg-[#0d121c]/60 text-xs">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Route Number</label>
+              <label className="block text-[11px] font-medium text-slate-400 mb-1">Route number</label>
               <input
                 type="text"
                 value={routeNumber}
                 onChange={(e) => setRouteNumber(e.target.value)}
                 placeholder="R-101"
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-white font-mono focus:outline-none focus:border-blue-500"
+                className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 tabular-nums focus:outline-none focus:border-blue-500 transition-colors duration-150"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Link to Bus</label>
+              <label className="block text-[11px] font-medium text-slate-400 mb-1">Assigned bus</label>
               <select
                 value={assignedBusId}
                 onChange={(e) => setAssignedBusId(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 text-xs focus:outline-none focus:border-blue-500 transition-colors duration-150"
               >
-                <option value="">Standalone Template</option>
+                <option value="">Unassigned template</option>
                 {availableBuses.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.plate}
@@ -683,20 +687,20 @@ export const RouteStudio: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Corridor Name</label>
+            <label className="block text-[11px] font-medium text-slate-400 mb-1">Corridor name</label>
             <input
               type="text"
               value={routeName}
               onChange={(e) => setRouteName(e.target.value)}
               placeholder="Sector 1 Express Corridor"
-              className="w-full px-3 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+              className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 focus:outline-none focus:border-blue-500 transition-colors duration-150"
             />
           </div>
         </div>
 
         {/* Mode Specific Controls */}
         {mode === 'STUDIO' ? (
-          <div className="p-4 border-b border-slate-800/80 space-y-2">
+          <div className="p-4 border-b border-slate-800 space-y-2.5">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -705,49 +709,54 @@ export const RouteStudio: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearchLandmark()}
-                className="w-full pl-9 pr-16 py-2 text-xs rounded-xl bg-slate-800/60 border border-slate-700/60 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="w-full h-9 pl-9 pr-16 text-xs rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
               />
               <button
+                type="button"
                 onClick={handleSearchLandmark}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-[10px] font-bold text-white transition-colors cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-6 px-2.5 rounded-md bg-blue-600 hover:bg-blue-500 text-[11px] font-medium text-white transition-colors duration-150 cursor-pointer"
               >
-                {isSearching ? '...' : 'Search'}
+                {isSearching ? '...' : 'Find'}
               </button>
             </div>
 
-            {/* Search Results Dropdown */}
             {searchResults.length > 0 && (
-              <div className="p-1 rounded-xl bg-slate-900 border border-slate-700 space-y-1 max-h-40 overflow-y-auto">
+              <div className="p-1 rounded-lg bg-[#090d14] border border-slate-800 space-y-1 max-h-40 overflow-y-auto">
                 {searchResults.map((r, i) => (
                   <button
+                    type="button"
                     key={i}
                     onClick={() => handleSelectSearchResult(r)}
-                    className="w-full text-left p-2 rounded-lg hover:bg-slate-800 text-[11px] text-slate-200 truncate cursor-pointer block"
+                    className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[#161e2e] text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
                   >
-                    📍 {r.display_name}
+                    <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span className="truncate">{r.display_name}</span>
                   </button>
                 ))}
               </div>
             )}
 
-            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-              <span>💡 Click anywhere on map to drop a stop</span>
-              {isRouting && <span className="text-blue-400 font-mono text-[10px] animate-pulse">Auto-routing...</span>}
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Click anywhere on the map to place a stop.</span>
+              {isRouting && <span className="text-blue-400 font-medium">Routing...</span>}
             </div>
           </div>
         ) : (
-          <div className="p-4 border-b border-slate-800/80 space-y-3">
-            <label className="block p-4 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-2xl bg-slate-900/60 text-center cursor-pointer transition-colors group">
-              <FileCode className="w-8 h-8 text-slate-500 group-hover:text-blue-400 mx-auto mb-2 transition-colors" />
-              <p className="text-xs font-bold text-white mb-0.5">Click or drag Google My Maps .kml or .gpx here</p>
-              <p className="text-[10px] text-slate-400">Extracts both stop waypoints and road polyline curves</p>
+          <div className="p-4 border-b border-slate-800 space-y-3">
+            <label className="block p-4 border border-dashed border-slate-700 hover:border-blue-500 rounded-xl bg-[#0d121c] text-center cursor-pointer transition-colors duration-150 group">
+              <FileCode className="w-7 h-7 text-slate-500 group-hover:text-blue-400 mx-auto mb-2 transition-colors duration-150" />
+              <p className="text-xs font-medium text-slate-100 mb-0.5">Select .kml or .gpx file</p>
+              <p className="text-[11px] text-slate-400">Parses stop waypoints and road geometry</p>
               <input type="file" accept=".kml,.gpx" onChange={handleFileUpload} className="hidden" />
             </label>
 
             {uploadedFile && (
-              <div className="p-2.5 rounded-xl bg-blue-950/20 border border-blue-800/30 flex items-center justify-between text-xs">
-                <span className="font-mono text-blue-300 truncate max-w-[250px]">📄 {uploadedFile.name}</span>
-                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400">
+              <div className="px-3 py-2 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileCode className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                  <span className="text-slate-200 truncate">{uploadedFile.name}</span>
+                </div>
+                <span className="text-[10px] font-medium uppercase px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 shrink-0">
                   {uploadedFile.type}
                 </span>
               </div>
@@ -758,28 +767,29 @@ export const RouteStudio: React.FC = () => {
         {/* Stops Sequence Roster */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           <div className="flex items-center justify-between text-xs mb-1">
-            <span className="font-bold text-slate-300">Stops Sequence ({stops.length})</span>
+            <span className="font-semibold text-slate-200 tabular-nums">Stops ({stops.length})</span>
             {stops.length > 0 && (
               <button
+                type="button"
                 onClick={() => setStops([])}
-                className="text-[10px] text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+                className="text-[11px] font-medium text-slate-400 hover:text-rose-400 transition-colors duration-150 cursor-pointer"
               >
-                Clear All
+                Clear all
               </button>
             )}
           </div>
 
           {stops.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 text-xs border border-dashed border-slate-800 rounded-2xl">
-              No stops added yet. Click on the map or search landmarks to drop your first stop.
+            <div className="p-8 text-center text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
+              No stops yet. Click the map or search a landmark to add stops.
             </div>
           ) : (
             stops.map((stop, idx) => (
               <div
                 key={stop.id}
-                className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-slate-700 transition-colors flex items-center gap-2 group"
+                className="p-2.5 rounded-xl bg-[#161e2e] border border-slate-800 hover:border-slate-700 transition-colors duration-150 flex items-center gap-2.5"
               >
-                <div className="w-6 h-6 rounded-lg bg-blue-500/20 text-blue-400 font-bold text-xs flex items-center justify-center shrink-0">
+                <div className="w-6 h-6 rounded-md bg-blue-500/15 text-blue-400 font-semibold text-xs tabular-nums flex items-center justify-center shrink-0">
                   {idx + 1}
                 </div>
 
@@ -788,32 +798,37 @@ export const RouteStudio: React.FC = () => {
                     type="text"
                     value={stop.name}
                     onChange={(e) => updateStopName(stop.id, e.target.value)}
-                    className="w-full bg-transparent text-xs font-semibold text-white focus:outline-none focus:border-b focus:border-blue-500 truncate"
+                    className="w-full bg-transparent text-xs font-medium text-slate-100 focus:outline-none focus:border-b focus:border-blue-500 truncate"
                   />
-                  <div className="text-[10px] text-slate-500 font-mono">
+                  <div className="text-[11px] text-slate-500 tabular-nums">
                     {stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}
                   </div>
                 </div>
 
-                {/* Move Controls */}
                 <div className="flex items-center gap-1 shrink-0">
                   <button
+                    type="button"
                     onClick={() => moveStop(idx, 'UP')}
                     disabled={idx === 0}
-                    className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    aria-label={`Move ${stop.name} up`}
+                    className="p-1 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 cursor-pointer transition-colors duration-150"
                   >
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => moveStop(idx, 'DOWN')}
                     disabled={idx === stops.length - 1}
-                    className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    aria-label={`Move ${stop.name} down`}
+                    className="p-1 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 cursor-pointer transition-colors duration-150"
                   >
                     <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => removeStop(stop.id)}
-                    className="p-1 rounded text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
+                    aria-label={`Remove ${stop.name}`}
+                    className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors duration-150 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -824,48 +839,47 @@ export const RouteStudio: React.FC = () => {
         </div>
 
         {/* Footer Actions & Corridor Metrics */}
-        <div className="p-4 border-t border-slate-800/80 bg-slate-900/60 space-y-3">
-          {/* Metrics Pill Grid */}
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            <div className="p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
-              <div className="text-[9px] font-bold text-slate-400 uppercase">Distance</div>
-              <div className="text-sm font-black text-white tabular-nums">{metrics.totalDistanceKm} km</div>
+        <div className="p-4 border-t border-slate-800 bg-[#0d121c] space-y-3">
+          <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
+            <div className="p-2 rounded-lg bg-[#161e2e] border border-slate-800">
+              <div className="text-[11px] text-slate-400">Distance</div>
+              <div className="text-sm font-semibold text-slate-100 mt-0.5">{metrics.totalDistanceKm} km</div>
             </div>
-            <div className="p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
-              <div className="text-[9px] font-bold text-slate-400 uppercase">Duration</div>
-              <div className="text-sm font-black text-blue-400 tabular-nums">~{metrics.estimatedMinutes}m</div>
+            <div className="p-2 rounded-lg bg-[#161e2e] border border-slate-800">
+              <div className="text-[11px] text-slate-400">Duration</div>
+              <div className="text-sm font-semibold text-blue-400 mt-0.5">~{metrics.estimatedMinutes} min</div>
             </div>
-            <div className="p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
-              <div className="text-[9px] font-bold text-slate-400 uppercase">Stops</div>
-              <div className="text-sm font-black text-white tabular-nums">{metrics.stopCount}</div>
+            <div className="p-2 rounded-lg bg-[#161e2e] border border-slate-800">
+              <div className="text-[11px] text-slate-400">Stops</div>
+              <div className="text-sm font-semibold text-slate-100 mt-0.5">{metrics.stopCount}</div>
             </div>
           </div>
 
-          {/* Status Alert Banner */}
           {statusNotice && (
             <div
-              className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+              className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
                 statusNotice.type === 'success'
-                  ? 'bg-blue-950/40 border-blue-500/50 text-blue-300'
-                  : 'bg-rose-950/40 border-rose-500/50 text-rose-300'
+                  ? 'bg-blue-500/10 border-blue-500/30 text-blue-300'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
               }`}
             >
               {statusNotice.type === 'success' ? (
-                <Check className="w-4 h-4 text-blue-400 shrink-0" />
+                <Check className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               )}
               <span className="text-[11px] leading-snug">{statusNotice.message}</span>
             </div>
           )}
 
           <button
+            type="button"
             onClick={handleSaveRoute}
             disabled={isSubmitting || stops.length < 2}
-            className="w-full py-3 px-4 rounded-xl font-bold text-xs tracking-wider uppercase bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-950/50 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-98"
+            className="w-full h-10 px-4 rounded-xl font-semibold text-xs bg-blue-600 hover:bg-blue-500 text-white transition-colors duration-150 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{isSubmitting ? 'Saving Route...' : 'Save & Publish Corridor'}</span>
+            <span>{isSubmitting ? 'Saving route...' : 'Publish corridor'}</span>
           </button>
         </div>
       </aside>
@@ -873,11 +887,11 @@ export const RouteStudio: React.FC = () => {
       {/* 2. Map Canvas Studio Preview */}
       <main className="relative flex-1 h-full bg-[#090d14]">
         <div ref={mapContainerRef} className="w-full h-full" />
-        {!mapLoaded && <MapCanvasLoader label="Loading Route Studio Canvas..." />}
+        {!mapLoaded && <MapCanvasLoader label="Loading Route Studio map..." />}
         {mapLoaded && isRouting && (
-          <div className="absolute top-4 right-4 z-10 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-blue-500/40 text-blue-300 text-xs font-bold flex items-center gap-2 shadow-xl backdrop-blur-md">
+          <div className="absolute top-4 right-4 z-10 px-3 py-1.5 rounded-lg bg-[#101622] border border-slate-800 text-slate-200 text-xs font-medium flex items-center gap-2 shadow-lg">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
-            <span>Snapping road polyline...</span>
+            <span>Calculating road polyline...</span>
           </div>
         )}
       </main>
