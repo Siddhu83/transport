@@ -6,7 +6,6 @@ import {
   Phone,
   ChevronUp,
   ChevronDown,
-  Wind,
   X,
   AlertTriangle,
   ShieldAlert,
@@ -17,6 +16,13 @@ import { VehicleFeatureProperties } from '../map/FleetCanvas';
 import { LinearRouteManifest } from './LinearRouteManifest';
 import { RouteManifest } from '../../types/route';
 import { ENDPOINTS } from '../../config/api';
+
+const COMPASS_POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+function formatCompassHeading(deg: number): string {
+  const normalized = ((deg % 360) + 360) % 360;
+  return COMPASS_POINTS[Math.round(normalized / 45) % 8] ?? 'N';
+}
 
 interface RideStatusSheetProps {
   vehicle: VehicleFeatureProperties | null;
@@ -160,167 +166,207 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
 
   return (
     <div
-      className="fixed left-0 right-0 z-30 transition-all duration-300 ease-out select-none pointer-events-auto"
+      className="fixed left-0 right-0 z-30 select-none pointer-events-auto"
       style={{ bottom: 'calc(max(env(safe-area-inset-bottom), 0.5rem) + 4rem)' }}
     >
       <div className="max-w-md mx-auto px-3 pb-2">
-        <div className="glass-panel rounded-3xl border border-theme-border shadow-2xl overflow-hidden backdrop-blur-xl">
-          {/* Subtle Centered Drag Handle */}
+        <div className="glass-panel rounded-2xl border border-theme-border shadow-xl overflow-hidden backdrop-blur-xl">
+          {/* Drag / Expand Handle */}
           <button
+            type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="w-full pt-2.5 pb-1 flex flex-col items-center justify-center cursor-pointer group"
-            aria-label={isExpanded ? 'Collapse Ride Details' : 'Expand Ride Details'}
+            className="w-full pt-2.5 pb-1.5 flex items-center justify-center cursor-pointer group"
+            aria-label={isExpanded ? 'Collapse ride details' : 'Expand ride details'}
           >
-            <div className="w-10 h-1 bg-theme-border rounded-full group-hover:bg-theme-muted transition-colors" />
+            <div className="w-9 h-1 bg-theme-border rounded-full group-hover:bg-theme-muted transition-colors duration-150" />
           </button>
 
-          {/* Peek State: Glanceable Hero Card (Rapido / Uber Style) */}
-          <div className="px-4 pb-3 pt-1 space-y-2.5">
-            {/* Top ETA & Action Row */}
-            <div className="flex items-start justify-between">
-              <div>
-                {/* Large Glanceable Gold/Amber Typography */}
-                {isEmergency ? (
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-lg font-black tracking-tight text-rose-500 dark:text-rose-400 tabular-nums flex items-center gap-1.5 animate-pulse">
-                      <AlertTriangle className="w-4 h-4 text-rose-500" />
-                      BREAKDOWN REPORTED
-                    </h2>
-                    <span className="text-[10px] font-extrabold text-amber-500 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">
-                      Relief Dispatched
+          <div className="px-4 pb-4 space-y-3">
+            {/* Primary Header: Vehicle Identity, Live Status & Hero ETA */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base font-semibold tracking-tight text-theme-main truncate">
+                    {busNumber}
+                  </h2>
+                  {isEmergency ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-rose-500/12 text-rose-500 dark:text-rose-400 border border-rose-500/25">
+                      <AlertTriangle className="w-3 h-3" />
+                      Breakdown
                     </span>
-                  </div>
-                ) : isDetour ? (
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-xl font-black tracking-tight text-amber-500 dark:text-amber-400 tabular-nums flex items-center gap-1.5">
-                      <AlertTriangle className="w-4 h-4 text-amber-500" />
-                      ON DETOUR
-                    </h2>
-                    <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded font-mono">
-                      ETAs Paused
+                  ) : isDetour ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/12 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                      <AlertTriangle className="w-3 h-3" />
+                      Detour
                     </span>
-                  </div>
-                ) : isStale ? (
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-xl font-black tracking-tight text-amber-500 dark:text-amber-400 tabular-nums flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-amber-500" />
-                      SIGNAL PAUSED
-                    </h2>
-                    <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded font-mono">
-                      {staleSecondsAgo > 60 ? `${Math.floor(staleSecondsAgo / 60)}m ago` : `${staleSecondsAgo}s ago`}
+                  ) : isStale ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/12 text-amber-600 dark:text-amber-400 border border-amber-500/25 tabular-nums">
+                      <Clock className="w-3 h-3" />
+                      {staleSecondsAgo > 60 ? `${Math.floor(staleSecondsAgo / 60)}m stale` : `${staleSecondsAgo}s stale`}
                     </span>
-                  </div>
-                ) : (
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-xl font-black tracking-tight text-amber-500 dark:text-amber-400 tabular-nums">
-                      {etaMinutes} MINS AWAY
-                    </h2>
-                    <span className="text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/20 px-1.5 py-0.5 rounded">
-                      On Time
+                  ) : (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                      On schedule
                     </span>
-                  </div>
-                )}
-
-                <p className="text-xs font-bold text-theme-main mt-0.5 flex items-center gap-1.5">
-                  <span>{busNumber}</span>
-                  <span className="text-theme-muted">•</span>
-                  <span className="text-theme-muted font-medium truncate max-w-[200px]">{routeName}</span>
-                </p>
+                  )}
+                </div>
+                <p className="text-xs text-theme-muted truncate">{routeName}</p>
               </div>
 
-              {/* Close / Recenter Controls */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setIsExpanded(!isExpanded)}
-                  className="p-1.5 rounded-xl bg-theme-hover text-theme-muted hover:text-theme-main border border-theme-border transition-colors cursor-pointer"
-                  title={isExpanded ? 'Show Less' : 'Show More Details'}
-                >
-                  {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-                </button>
-                <button
-                  onClick={onClose}
-                  className="p-1.5 rounded-xl bg-theme-hover text-theme-muted hover:text-theme-main border border-theme-border transition-colors cursor-pointer"
-                  title="Close Selection"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              <div className="flex items-start gap-2.5 shrink-0">
+                <div className="text-right tabular-nums">
+                  {isEmergency ? (
+                    <>
+                      <div className="text-sm font-semibold text-rose-500 dark:text-rose-400 leading-tight">
+                        Relief sent
+                      </div>
+                      <div className="text-[11px] text-theme-muted">~6 min ETA</div>
+                    </>
+                  ) : isDetour ? (
+                    <>
+                      <div className="text-sm font-semibold text-amber-600 dark:text-amber-400 leading-tight">
+                        Paused
+                      </div>
+                      <div className="text-[11px] text-theme-muted">Off corridor</div>
+                    </>
+                  ) : isStale ? (
+                    <>
+                      <div className="text-sm font-semibold text-amber-600 dark:text-amber-400 leading-tight">
+                        No signal
+                      </div>
+                      <div className="text-[11px] text-theme-muted">Last known</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-xl font-semibold tracking-tight text-amber-500 dark:text-amber-400 leading-none">
+                        {etaMinutes} min
+                      </div>
+                      <div className="text-[11px] text-theme-muted mt-1">to next stop</div>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsExpanded(!isExpanded)}
+                    className="p-1.5 rounded-lg bg-theme-card-subtle text-theme-muted hover:text-theme-main hover:bg-theme-hover border border-theme-border transition-colors duration-150 cursor-pointer"
+                    title={isExpanded ? 'Collapse details' : 'Expand details'}
+                    aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
+                  >
+                    {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-1.5 rounded-lg bg-theme-card-subtle text-theme-muted hover:text-theme-main hover:bg-theme-hover border border-theme-border transition-colors duration-150 cursor-pointer"
+                    title="Close"
+                    aria-label="Close bus details"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Emergency Breakdown Overlay Banner (Sprint 13 Core Requirement) */}
+            {/* Emergency Breakdown Banner */}
             {isEmergency && (
-              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 space-y-2 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-rose-500 dark:text-rose-400 flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-rose-500" />
-                    Emergency Rerouting Activated
+              <div className="p-3 rounded-xl bg-rose-500/8 border border-rose-500/25 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-rose-500 dark:text-rose-400 flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    Emergency rerouting active
                   </span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">
-                    Code RED
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-500 dark:text-rose-300">
+                    SOS open
                   </span>
                 </div>
-                <p className="text-[11px] text-theme-muted leading-relaxed">
-                  Bus has pulled over due to mechanical issue. Relief Bus AP 39 TE 2045 has been authorized by Dispatch.
+                <p className="text-xs text-theme-muted leading-relaxed">
+                  Bus pulled over for a mechanical issue. Relief bus AP 39 TE 2045 has been assigned by dispatch.
                 </p>
-                <div className="pt-2 border-t border-rose-500/20 flex items-center justify-between text-xs">
+                <div className="pt-2 border-t border-rose-500/15 flex items-center justify-between text-xs">
                   <div>
-                    <span className="text-[10px] text-theme-muted block">Replacement Vehicle</span>
-                    <span className="font-bold text-theme-main">AP 39 TE 2045 (Relief)</span>
+                    <span className="text-[11px] text-theme-muted block">Replacement bus</span>
+                    <span className="font-semibold text-theme-main">AP 39 TE 2045</span>
                   </div>
-                  <div className="text-right font-mono">
-                    <span className="text-[10px] text-theme-muted block">Estimated Arrival</span>
-                    <span className="font-bold text-blue-500 dark:text-blue-400 tabular-nums">~6 mins away</span>
+                  <div className="text-right tabular-nums">
+                    <span className="text-[11px] text-theme-muted block">Estimated arrival</span>
+                    <span className="font-semibold text-blue-600 dark:text-blue-400">~6 min</span>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Off-Route Detour Warning Banner (Sprint 18) */}
+            {/* Off-Route Detour Notice */}
             {isDetour && !isEmergency && (
-              <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 dark:text-amber-400 text-xs flex items-center gap-2 animate-in fade-in duration-200">
-                <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
-                <span className="text-[11px] text-theme-muted">
-                  ⚠️ Vehicle is taking an alternate detour due to road conditions{deviationMeters > 0 ? ` (~${deviationMeters}m off corridor)` : ''} • Stop arrival times paused until vehicle rejoins route corridor.
+              <div className="p-2.5 rounded-xl bg-amber-500/8 border border-amber-500/25 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0 mt-0.5" />
+                <span className="text-theme-muted leading-snug">
+                  Vehicle is following an alternate detour{deviationMeters > 0 ? ` (~${deviationMeters} m off route)` : ''}. Stop ETAs pause until it rejoins the corridor.
                 </span>
               </div>
             )}
 
-            {/* Stale Vehicle Warning Banner (Item 3C: Signal Paused) */}
+            {/* Stale Signal Notice */}
             {isStale && !isEmergency && (
-              <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2 animate-in fade-in duration-200">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="text-[11px] text-theme-muted">
-                  Vehicle signal paused ({staleSecondsAgo > 60 ? `${Math.floor(staleSecondsAgo / 60)}m` : `${staleSecondsAgo}s`} ago). Bus may be in cellular shadow or engine off.
+              <div className="p-2.5 rounded-xl bg-amber-500/8 border border-amber-500/25 text-xs flex items-start gap-2">
+                <Clock className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0 mt-0.5" />
+                <span className="text-theme-muted leading-snug">
+                  Signal paused {staleSecondsAgo > 60 ? `${Math.floor(staleSecondsAgo / 60)}m` : `${staleSecondsAgo}s`} ago. The vehicle may be in low coverage or parked.
                 </span>
               </div>
             )}
 
-            {/* Next Stop Indicator */}
-            <div className="flex items-center gap-1.5 text-xs text-theme-muted">
-              <MapPin className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
-              <span className="text-[11px] text-theme-muted">Next Stop:</span>
-              <span className="text-theme-main font-semibold truncate text-[11px]">
-                {nextStopName}
-              </span>
+            {/* Highlighted Next Stop Card */}
+            <div className="rounded-xl bg-theme-card-subtle border border-theme-border px-3 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-amber-500/12 border border-amber-500/20 flex items-center justify-center shrink-0">
+                  <MapPin className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-theme-muted block leading-none">Next stop</span>
+                  <span className="text-xs font-semibold text-theme-main truncate block mt-1">
+                    {nextStopName}
+                  </span>
+                </div>
+              </div>
+              {!isEmergency && !isDetour && !isStale && (
+                <span className="text-xs font-semibold text-theme-main tabular-nums shrink-0 px-2 py-1 rounded-lg bg-theme-card border border-theme-border">
+                  {etaMinutes} min
+                </span>
+              )}
             </div>
 
-            {/* Micro Badge Metrics Row (Realistic compact chips) */}
-            <div className="flex items-center gap-2 text-[10px] font-mono">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20 font-bold">
-                <Users className="w-3 h-3 text-blue-500 dark:text-blue-400" />
-                Seats: {seatsLeft} Left
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-theme-card-subtle text-theme-main border border-theme-border font-bold">
-                <Gauge className="w-3 h-3 text-sky-500 dark:text-sky-400" />
-                {speed} km/h
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-theme-card-subtle text-theme-muted border border-theme-border">
-                <Wind className="w-3 h-3 text-blue-500 dark:text-blue-400" />
-                AC Express
-              </span>
+            {/* Primary Live Telemetry Strip (Seats & Speed) */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-theme-card-subtle border border-theme-border px-3 py-2 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-theme-muted">
+                    <Users className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+                    Seats left
+                  </span>
+                  <span className="font-semibold text-theme-main tabular-nums">{seatsLeft}</span>
+                </div>
+                <div className="w-full h-1 bg-theme-hover rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${occupancyPct >= 85 ? 'bg-amber-500' : 'bg-blue-500'}`}
+                    style={{ width: `${Math.min(100, occupancyPct)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-theme-card-subtle border border-theme-border px-3 py-2 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs text-theme-muted">
+                  <Gauge className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+                  Speed
+                </span>
+                <span className="text-xs font-semibold text-theme-main tabular-nums">
+                  {speed} km/h
+                </span>
+              </div>
             </div>
 
-            {/* Driver Contact Strip (Item 3.2 - Live active driver & substitute indicator) */}
+            {/* Driver Contact Strip */}
             {(() => {
               const isSub = Boolean(vehicle.isDelegated);
               const displayDriverName = isSub
@@ -338,31 +384,30 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                 .toUpperCase() || 'DR';
 
               return (
-                <div className="pt-2 border-t border-theme-border-subtle flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-theme-hover border border-theme-border flex items-center justify-center font-bold text-xs text-amber-500 dark:text-amber-400">
+                <div className="pt-2.5 border-t border-theme-border-subtle flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-theme-card-subtle border border-theme-border flex items-center justify-center font-semibold text-xs text-theme-main shrink-0">
                       {driverInitials}
                     </div>
-                    <div>
-                      <p className="text-xs font-bold text-theme-main flex items-center gap-1.5">
-                        <span>{displayDriverName}</span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-theme-main flex items-center gap-1.5 truncate">
+                        <span className="truncate">{displayDriverName}</span>
                         {isSub && (
-                          <span className="text-[9px] font-extrabold uppercase bg-amber-500/15 text-amber-500 border border-amber-500/30 px-1 py-0.2 rounded">
+                          <span className="text-[10px] font-medium bg-amber-500/12 text-amber-600 dark:text-amber-400 border border-amber-500/25 px-1.5 py-0.5 rounded-md shrink-0">
                             Substitute
                           </span>
                         )}
                       </p>
-                      <p className="text-[10px] text-theme-muted font-mono">
-                        {isSub ? 'Substitute Transit Captain' : 'Verified Transit Captain'}
+                      <p className="text-[11px] text-theme-muted">
+                        {isSub ? 'Relief driver on duty' : 'Assigned route driver'}
                       </p>
                     </div>
                   </div>
 
-                  {/* Working Call Driver or Helpline Phone Dialer Pill */}
                   {isEmergency ? (
                     <a
                       href="tel:18004255555"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/30 text-xs font-bold transition-all active:scale-95"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-xs font-semibold transition-colors duration-150 shrink-0"
                     >
                       <LifeBuoy className="w-3.5 h-3.5" />
                       <span>Helpline</span>
@@ -370,50 +415,38 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                   ) : (
                     <a
                       href={`tel:${displayDriverPhone.replace(/\s+/g, '')}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-theme-card-subtle hover:bg-theme-hover text-blue-600 dark:text-blue-400 border border-blue-500/30 text-xs font-bold transition-all active:scale-95"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-theme-card-subtle hover:bg-theme-hover text-blue-600 dark:text-blue-400 border border-theme-border text-xs font-semibold transition-colors duration-150 shrink-0"
                     >
-                      <Phone className="w-3.5 h-3.5 fill-current" />
-                      <span>{isSub ? 'Call Substitute' : 'Call Driver'}</span>
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>{isSub ? 'Call substitute' : 'Call driver'}</span>
                     </a>
                   )}
                 </div>
               );
             })()}
 
-            {/* Expanded Content: Tabular Metrics & Route Timeline */}
+            {/* Expanded Content: Telemetry Grid & Route Stops */}
             {isExpanded && (
-              <div className="pt-3 border-t border-theme-border-subtle space-y-3 animate-fade-in">
-                {/* FlightRadar24 Style Tabular Flight/Transit Info Box */}
-                <div className="bg-theme-card-subtle rounded-2xl p-3 border border-theme-border space-y-2">
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-                    <div className="bg-theme-card p-2 rounded-xl border border-theme-border">
-                      <span className="text-[9px] uppercase tracking-wider text-theme-muted block">Speed</span>
-                      <span className="text-sm font-extrabold text-theme-main tabular-nums">{speed}</span>
-                      <span className="text-[10px] text-theme-muted ml-0.5">km/h</span>
-                    </div>
-
-                    <div className="bg-theme-card p-2 rounded-xl border border-theme-border">
-                      <span className="text-[9px] uppercase tracking-wider text-theme-muted block">Heading</span>
-                      <span className="text-sm font-extrabold text-theme-main tabular-nums">{heading}°</span>
-                      <span className="text-[10px] text-theme-muted ml-0.5">NE</span>
-                    </div>
-
-                    <div className="bg-theme-card p-2 rounded-xl border border-theme-border">
-                      <span className="text-[9px] uppercase tracking-wider text-theme-muted block">Occupancy</span>
-                      <span className="text-sm font-extrabold text-amber-500 dark:text-amber-400 tabular-nums">{occupancyPct}%</span>
-                    </div>
+              <div className="pt-3 border-t border-theme-border-subtle space-y-3">
+                <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+                  <div className="bg-theme-card-subtle p-2.5 rounded-xl border border-theme-border">
+                    <span className="text-[11px] text-theme-muted block">Onboard</span>
+                    <span className="text-sm font-semibold text-theme-main">{passengerCount}/{capacity}</span>
                   </div>
 
-                  {/* Visual Occupancy Bar */}
-                  <div className="w-full bg-theme-hover h-1.5 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-amber-500 dark:bg-amber-400 rounded-full transition-all duration-300"
-                      style={{ width: `${occupancyPct}%` }}
-                    />
+                  <div className="bg-theme-card-subtle p-2.5 rounded-xl border border-theme-border">
+                    <span className="text-[11px] text-theme-muted block">Heading</span>
+                    <span className="text-sm font-semibold text-theme-main">
+                      {Math.round(heading)}° {formatCompassHeading(heading)}
+                    </span>
+                  </div>
+
+                  <div className="bg-theme-card-subtle p-2.5 rounded-xl border border-theme-border">
+                    <span className="text-[11px] text-theme-muted block">Load</span>
+                    <span className="text-sm font-semibold text-amber-500 dark:text-amber-400">{occupancyPct}%</span>
                   </div>
                 </div>
 
-                {/* Dynamic APSRTC-Style Linear Route Stops Timeline */}
                 <LinearRouteManifest
                   manifest={manifest}
                   progress={vehicle.progress}
