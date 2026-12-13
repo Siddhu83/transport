@@ -76,62 +76,57 @@ export const AdminLogin: React.FC = () => {
 
   if (isCheckingExisting) {
     return (
-      <div className="min-h-screen w-screen bg-[#0b0f17] text-slate-100 flex items-center justify-center p-4">
+      <div className="min-h-screen w-screen bg-[#090d14] text-slate-100 flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3 text-slate-400">
-          <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
-          <span className="text-xs font-mono tracking-wider uppercase">Verifying Admin Session...</span>
+          <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
+          <span className="text-xs font-medium">Verifying admin session...</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-screen bg-[#0b0f17] text-slate-100 flex flex-col justify-center items-center p-4 relative overflow-hidden">
-      {/* Ambient Obsidian Glows */}
-      <div className="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-indigo-600/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-blue-600/10 blur-3xl" />
-
-      <div className="w-full max-w-md relative z-10 space-y-5">
-        {/* Top Navigation Back to Public Map */}
+    <div className="min-h-screen w-screen bg-[#090d14] text-slate-100 flex flex-col justify-center items-center p-4">
+      <div className="w-full max-w-md space-y-5">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 transition-colors duration-150 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Live Student Map</span>
+          <span>Back to live map</span>
         </button>
 
         {/* Brand Identity Header */}
         <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 shadow-lg shadow-indigo-950/40">
-            <Compass className="w-7 h-7" />
+          <div className="w-11 h-11 rounded-xl bg-[#101622] border border-slate-800 flex items-center justify-center text-blue-400">
+            <Compass className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-black tracking-tight text-white">CONTROL TOWER</h1>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                SUPER ADMIN
+              <h1 className="text-lg font-semibold tracking-tight text-slate-50">Control Tower</h1>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-400 border border-blue-500/25">
+                Admin
               </span>
             </div>
-            <p className="text-xs text-slate-400">ANITS Campus Transit Fleet Command</p>
+            <p className="text-xs text-slate-400">ANITS Campus Transit dispatch</p>
           </div>
         </div>
 
-        {/* Glassmorphic Sign-In Card */}
-        <div className="rounded-3xl bg-[#121826]/90 backdrop-blur-2xl border border-slate-800/90 p-6 shadow-2xl space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-3.5">
+        {/* Sign-In Card */}
+        <div className="rounded-2xl bg-[#101622] border border-slate-800 p-6 shadow-xl space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3.5">
             <div className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-indigo-400" />
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider">
-                Authorized Sign In
+              <Lock className="w-4 h-4 text-blue-400" />
+              <h2 className="text-sm font-semibold text-slate-100">
+                Sign in
               </h2>
             </div>
             <ShieldCheck className="w-4 h-4 text-slate-500" />
           </div>
 
           {error && (
-            <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3 text-xs text-rose-300 flex items-start gap-2.5">
+            <div className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-3 text-xs text-rose-300 flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -141,9 +136,9 @@ export const AdminLogin: React.FC = () => {
             <div>
               <label
                 htmlFor="admin-email"
-                className="block text-xs font-semibold text-slate-300 mb-1.5"
+                className="block text-xs font-medium text-slate-300 mb-1.5"
               >
-                Admin Email
+                Admin email
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -155,7 +150,7 @@ export const AdminLogin: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@transport.college.edu"
-                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full h-10 bg-[#090d14] border border-slate-800 rounded-xl pl-10 pr-4 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
                 />
               </div>
             </div>
@@ -163,7 +158,7 @@ export const AdminLogin: React.FC = () => {
             <div>
               <label
                 htmlFor="admin-password"
-                className="block text-xs font-semibold text-slate-300 mb-1.5"
+                className="block text-xs font-medium text-slate-300 mb-1.5"
               >
                 Password
               </label>
@@ -177,13 +172,13 @@ export const AdminLogin: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter admin password"
-                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-10 py-3 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full h-10 bg-[#090d14] border border-slate-800 rounded-xl pl-10 pr-10 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors duration-150 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -193,22 +188,22 @@ export const AdminLogin: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3 px-4 rounded-xl font-bold text-xs tracking-wider uppercase bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950/60 transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+              className="w-full h-10 px-4 rounded-xl font-semibold text-xs bg-blue-600 hover:bg-blue-500 text-white transition-colors duration-150 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
             >
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Authenticating...</span>
+                  <span>Signing in...</span>
                 </>
               ) : (
-                <span>Sign In to Control Tower</span>
+                <span>Sign in to Control Tower</span>
               )}
             </button>
           </form>
         </div>
 
         <p className="text-center text-[11px] text-slate-500">
-          Restricted to authorized Super Admin operators. All actions are JWT-verified.
+          Restricted to authorized Super Admin operators. JWT-verified access.
         </p>
       </div>
     </div>
