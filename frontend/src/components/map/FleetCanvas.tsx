@@ -4,6 +4,7 @@ import { AlertCircle, Locate, Plus, Minus, RotateCcw, X } from 'lucide-react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { FleetDropdown } from './FleetDropdown';
 import { VehicleRouteProgress } from '../../types/route';
+import { registerBusArrowIcons, withBusMarkerVisuals } from '../../utils/busMarker';
 
 export interface VehicleFeatureProperties {
   busId: string;
@@ -146,16 +147,17 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
 
   // Helper to attach WebGL sources & layers onto map style load
   const attachMapLayers = (map: maplibregl.Map, currentTheme: 'dark' | 'light') => {
+    registerBusArrowIcons(map, currentTheme);
+
     // 1. Buses GeoJSON Source
     if (!map.getSource('buses-source')) {
       map.addSource('buses-source', {
         type: 'geojson',
-        data: geoJsonData || { type: 'FeatureCollection', features: [] },
+        data: geoJsonData ? withBusMarkerVisuals(geoJsonData) : { type: 'FeatureCollection', features: [] },
       });
     }
 
-
-    // 6. Buses Glow Layer
+    // 2. Subtle Under-Glow Ring (Highlights selected bus & status)
     if (!map.getLayer('buses-glow-layer')) {
       map.addLayer({
         id: 'buses-glow-layer',
@@ -166,65 +168,62 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
             'case',
             ['==', ['get', 'busId'], selectedBusId || ''],
             18,
-            12,
+            11,
           ],
-          'circle-color': [
-            'match',
-            ['get', 'status'],
-            'SOS',
-            '#dc2626',
-            'DETOUR',
-            '#f59e0b',
-            'DELAYED',
-            '#d97706',
-            'ACTIVE',
-            '#0284c7',
-            '#64748b',
+          'circle-color': ['coalesce', ['get', 'busColor'], '#2563eb'],
+          'circle-opacity': [
+            'case',
+            ['==', ['get', 'busId'], selectedBusId || ''],
+            0.28,
+            0.14,
           ],
-          'circle-opacity': 0.25,
-          'circle-blur': 0.8,
+          'circle-blur': 0.7,
         },
       });
     }
 
-    // 7. Buses Circle Layer
-    if (!map.getLayer('buses-circle-layer')) {
+    // 3. Buses Directional Arrow Layer (Rotated by live heading / movement bearing)
+    const needsArrowLayer = !map.getLayer('buses-arrow-layer');
+    if (needsArrowLayer) {
       map.addLayer({
-        id: 'buses-circle-layer',
-        type: 'circle',
+        id: 'buses-arrow-layer',
+        type: 'symbol',
         source: 'buses-source',
-        paint: {
-          'circle-radius': [
+        layout: {
+          'icon-image': ['coalesce', ['get', 'arrowIcon'], 'bus-arrow-0'],
+          'icon-size': [
             'case',
             ['==', ['get', 'busId'], selectedBusId || ''],
-            10,
-            7,
+            1.15,
+            0.88,
           ],
-          'circle-color': [
-            'match',
-            ['get', 'status'],
-            'SOS',
-            '#dc2626',
-            'DETOUR',
-            '#f59e0b',
-            'DELAYED',
-            '#d97706',
-            'ACTIVE',
-            '#0284c7',
-            '#64748b',
-          ],
-          'circle-stroke-width': [
-            'case',
-            ['==', ['get', 'busId'], selectedBusId || ''],
-            3,
-            1.5,
-          ],
-          'circle-stroke-color': currentTheme === 'dark' ? '#09090b' : '#ffffff',
+          'icon-rotate': ['coalesce', ['get', 'heading'], 0],
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
         },
+      });
+
+      map.on('click', 'buses-arrow-layer', (e) => {
+        if (e.features && e.features.length > 0) {
+          const props = e.features[0].properties as VehicleFeatureProperties;
+          if (onVehicleSelect) {
+            onVehicleSelect(props);
+          }
+        }
+      });
+
+      map.on('mouseenter', 'buses-arrow-layer', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+
+      map.on('mouseleave', 'buses-arrow-layer', () => {
+        map.getCanvas().style.cursor = '';
       });
     }
 
-    // 8. Buses Label Layer
+    // 4. Buses Label Layer
     if (!map.getLayer('buses-label-layer')) {
       map.addLayer({
         id: 'buses-label-layer',
@@ -234,7 +233,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           'text-field': ['coalesce', ['get', 'plateNumber'], ['get', 'busNumber'], 'BUS'],
           'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
           'text-size': 11,
-          'text-offset': [0, 1.4],
+          'text-offset': [0, 1.55],
           'text-anchor': 'top',
           'text-allow-overlap': false,
           'text-ignore-placement': false,
@@ -246,25 +245,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         },
       });
     }
-
-    // Event Handlers for WebGL Markers
-    map.off('click', 'buses-circle-layer', () => {});
-    map.on('click', 'buses-circle-layer', (e) => {
-      if (e.features && e.features.length > 0) {
-        const props = e.features[0].properties as VehicleFeatureProperties;
-        if (onVehicleSelect) {
-          onVehicleSelect(props);
-        }
-      }
-    });
-
-    map.on('mouseenter', 'buses-circle-layer', () => {
-      map.getCanvas().style.cursor = 'pointer';
-    });
-
-    map.on('mouseleave', 'buses-circle-layer', () => {
-      map.getCanvas().style.cursor = '';
-    });
   };
 
   // Initialize MapLibre GL instance
@@ -338,7 +318,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
       attachMapLayers(mapRef.current, theme);
       const source = mapRef.current.getSource('buses-source') as maplibregl.GeoJSONSource;
       if (source && geoJsonData) {
-        source.setData(geoJsonData);
+        source.setData(withBusMarkerVisuals(geoJsonData));
       }
 
     };
@@ -435,7 +415,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     if (!mapRef.current || !isLoaded) return;
     const source = mapRef.current.getSource('buses-source') as maplibregl.GeoJSONSource;
     if (source && geoJsonData) {
-      source.setData(geoJsonData);
+      source.setData(withBusMarkerVisuals(geoJsonData));
 
       // Bring active fleet into view on first arrival unless user already selected a bus or panned
       if (
@@ -455,18 +435,26 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
   useEffect(() => {
     if (!mapRef.current || !isLoaded) return;
     const busId = selectedBusId || '';
-    if (mapRef.current.getLayer('buses-circle-layer')) {
-      mapRef.current.setPaintProperty('buses-circle-layer', 'circle-radius', [
+    if (mapRef.current.getLayer('buses-arrow-layer')) {
+      mapRef.current.setLayoutProperty('buses-arrow-layer', 'icon-size', [
         'case',
         ['==', ['get', 'busId'], busId],
-        10,
-        7,
+        1.15,
+        0.88,
       ]);
-      mapRef.current.setPaintProperty('buses-circle-layer', 'circle-stroke-width', [
+    }
+    if (mapRef.current.getLayer('buses-glow-layer')) {
+      mapRef.current.setPaintProperty('buses-glow-layer', 'circle-radius', [
         'case',
         ['==', ['get', 'busId'], busId],
-        3,
-        1.5,
+        18,
+        11,
+      ]);
+      mapRef.current.setPaintProperty('buses-glow-layer', 'circle-opacity', [
+        'case',
+        ['==', ['get', 'busId'], busId],
+        0.28,
+        0.14,
       ]);
     }
   }, [selectedBusId, isLoaded]);
