@@ -32,6 +32,19 @@ function lerp(start: number, target: number, t: number): number {
   return start + (target - start) * t;
 }
 
+// Forward compass bearing in degrees [0, 360) from two [lng, lat] points
+function computeMovementBearing(from: [number, number], to: [number, number]): number {
+  const [lng1, lat1] = from;
+  const [lng2, lat2] = to;
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const dLambda = ((lng2 - lng1) * Math.PI) / 180;
+  const y = Math.sin(dLambda) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  const deg = (Math.atan2(y, x) * 180) / Math.PI;
+  return (Math.round(deg) + 360) % 360;
+}
+
 export const useFleetInterpolation = (
   incomingGeoJson: GeoJSON.FeatureCollection<GeoJSON.Point, VehicleFeatureProperties>,
   options: UseFleetInterpolationOptions = {}
@@ -141,13 +154,23 @@ export const useFleetInterpolation = (
           // Clamp duration to reasonable boundaries (1000ms min, 10000ms max)
           const dynamicDuration = Math.max(1000, Math.min(pingDeltaMs, 10000));
 
+          const posChanged =
+            Math.abs(targetCoords[0] - existingState.currentCoords[0]) > 0.00003 ||
+            Math.abs(targetCoords[1] - existingState.currentCoords[1]) > 0.00003;
+          const resolvedHeading =
+            targetHeading > 0
+              ? targetHeading
+              : posChanged
+              ? computeMovementBearing(existingState.currentCoords, targetCoords)
+              : existingState.currentHeading;
+
           currentMap.set(busId, {
             busId,
             startCoords: existingState.currentCoords, // Start LERP from current interpolated position!
             targetCoords,
             currentCoords: existingState.currentCoords,
             startHeading: existingState.currentHeading,
-            targetHeading,
+            targetHeading: resolvedHeading,
             currentHeading: existingState.currentHeading,
             properties: feature.properties,
             startTime: now,
