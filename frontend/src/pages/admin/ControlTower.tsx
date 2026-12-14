@@ -23,6 +23,7 @@ import {
 import { useTelemetryStream } from '../../hooks/useTelemetryStream';
 import { useFleetInterpolation } from '../../hooks/useFleetInterpolation';
 import { VehicleFeatureProperties } from '../../components/map/FleetCanvas';
+import { registerBusArrowIcons, withBusMarkerVisuals } from '../../utils/busMarker';
 import { MapCanvasLoader, SidebarSkeleton } from '../../components/common/PageLoader';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { AuthService } from '../../services/AuthService';
@@ -350,6 +351,8 @@ export const ControlTower: React.FC = () => {
     });
 
     map.on('load', () => {
+      registerBusArrowIcons(map, 'dark');
+
       // 1. Vehicles Vector Source (WebGL Symbol Layer - Zero DOM Markers)
       map.addSource('admin-buses-source', {
         type: 'geojson',
@@ -362,41 +365,26 @@ export const ControlTower: React.FC = () => {
         type: 'circle',
         source: 'admin-buses-source',
         paint: {
-          'circle-radius': 14,
-          'circle-color': [
-            'case',
-            ['==', ['get', 'status'], 'SOS'],
-            '#ef4444',
-            ['==', ['get', 'status'], 'DETOUR'],
-            '#f59e0b',
-            ['==', ['get', 'status'], 'DELAYED'],
-            '#f59e0b',
-            '#3b82f6',
-          ],
-          'circle-opacity': 0.25,
-          'circle-blur': 0.8,
+          'circle-radius': 13,
+          'circle-color': ['coalesce', ['get', 'busColor'], '#2563eb'],
+          'circle-opacity': 0.18,
+          'circle-blur': 0.7,
         },
       });
 
-      // Bus Core Circle Layer
+      // Bus Directional Arrow Layer
       map.addLayer({
-        id: 'admin-bus-circle',
-        type: 'circle',
+        id: 'admin-bus-arrow',
+        type: 'symbol',
         source: 'admin-buses-source',
-        paint: {
-          'circle-radius': 8,
-          'circle-color': [
-            'case',
-            ['==', ['get', 'status'], 'SOS'],
-            '#ef4444',
-            ['==', ['get', 'status'], 'DETOUR'],
-            '#f59e0b',
-            ['==', ['get', 'status'], 'DELAYED'],
-            '#f59e0b',
-            '#3b82f6',
-          ],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#0b0f17',
+        layout: {
+          'icon-image': ['coalesce', ['get', 'arrowIcon'], 'bus-arrow-0'],
+          'icon-size': 0.9,
+          'icon-rotate': ['coalesce', ['get', 'heading'], 0],
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
         },
       });
 
@@ -408,7 +396,7 @@ export const ControlTower: React.FC = () => {
         layout: {
           'text-field': ['get', 'plateNumber'],
           'text-size': 11,
-          'text-offset': [0, 1.4],
+          'text-offset': [0, 1.55],
           'text-anchor': 'top',
         },
         paint: {
@@ -476,18 +464,18 @@ export const ControlTower: React.FC = () => {
       });
 
       // Vehicle Click Interaction
-      map.on('click', 'admin-bus-circle', (e) => {
+      map.on('click', 'admin-bus-arrow', (e) => {
         if (e.features && e.features[0]) {
           const props = e.features[0].properties as VehicleFeatureProperties;
           setSelectedBusId(props.busId);
         }
       });
 
-      map.on('mouseenter', 'admin-bus-circle', () => {
+      map.on('mouseenter', 'admin-bus-arrow', () => {
         map.getCanvas().style.cursor = 'pointer';
       });
 
-      map.on('mouseleave', 'admin-bus-circle', () => {
+      map.on('mouseleave', 'admin-bus-arrow', () => {
         map.getCanvas().style.cursor = '';
       });
 
@@ -507,7 +495,7 @@ export const ControlTower: React.FC = () => {
     if (!mapRef.current || !mapLoaded) return;
     const source = mapRef.current.getSource('admin-buses-source') as maplibregl.GeoJSONSource;
     if (source) {
-      source.setData(interpolatedGeoJson);
+      source.setData(withBusMarkerVisuals(interpolatedGeoJson));
     }
   }, [interpolatedGeoJson, mapLoaded]);
 
