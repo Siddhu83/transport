@@ -15,6 +15,7 @@ import { Bus, AlertCircle, X } from 'lucide-react';
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
 const ControlTower = lazy(() => import('./pages/admin/ControlTower'));
 const RouteStudio = lazy(() => import('./pages/admin/RouteStudio'));
+const FleetManager = lazy(() => import('./pages/admin/FleetManager'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 interface StudentTransitShellProps {
@@ -359,6 +360,22 @@ export const App: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
               <RouteStudio />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/buses"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <FleetManager />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/fleet"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <FleetManager />
             </ProtectedRoute>
           }
         />
