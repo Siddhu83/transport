@@ -15,11 +15,13 @@ import {
   Save,
   Route as RouteIcon,
   Loader2,
+  Bus,
 } from 'lucide-react';
 import { MapCanvasLoader } from '../../components/common/PageLoader';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { AuthService } from '../../services/AuthService';
 import { ENDPOINTS } from '../../config/api';
+import { FleetBusRecord } from '../../types/fleet';
 
 interface StudioStop {
   id: string;
@@ -51,12 +53,34 @@ export const RouteStudio: React.FC = () => {
   const [routeNumber, setRouteNumber] = useState<string>('R-105');
   const [routeName, setRouteName] = useState<string>('Campus Expressway Express');
   const [assignedBusId, setAssignedBusId] = useState<string>('');
-  const [availableBuses] = useState<Array<{ id: string; plate: string }>>([
-    { id: 'bus-101', plate: 'AP 39 TE 1001 (Bus #1)' },
-    { id: 'bus-102', plate: 'AP 39 TE 1002 (Bus #2)' },
-    { id: 'bus-103', plate: 'AP 39 TE 1003 (Bus #3)' },
-    { id: 'bus-104', plate: 'AP 39 TE 1004 (Bus #4)' },
-  ]);
+  const [availableBuses, setAvailableBuses] = useState<FleetBusRecord[]>([]);
+  const [loadingBuses, setLoadingBuses] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadBuses = async () => {
+      try {
+        const res = await fetch(ENDPOINTS.BUSES_LIST, {
+          headers: AuthService.getAuthHeaders(),
+        });
+        if (res.status === 401 || res.status === 403) {
+          AuthService.notifyAuthExpired();
+          return;
+        }
+        if (res.ok && active) {
+          const body = await res.json();
+          setAvailableBuses(body.buses || []);
+        }
+      } catch {
+      } finally {
+        if (active) setLoadingBuses(false);
+      }
+    };
+    loadBuses();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Stops State
   const [stops, setStops] = useState<StudioStop[]>([
@@ -616,9 +640,19 @@ export const RouteStudio: React.FC = () => {
               <ArrowLeft className="w-4 h-4" />
               <span>Control Tower</span>
             </button>
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-400 border border-blue-500/25">
-              Corridor editor
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/admin/buses')}
+                className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#161e2e] hover:bg-slate-800 text-slate-300 border border-slate-800 flex items-center gap-1 transition-colors duration-150 cursor-pointer"
+              >
+                <Bus className="w-3 h-3 text-blue-400" />
+                <span>Fleet</span>
+              </button>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-400 border border-blue-500/25">
+                Corridor editor
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -676,10 +710,10 @@ export const RouteStudio: React.FC = () => {
                 onChange={(e) => setAssignedBusId(e.target.value)}
                 className="w-full h-9 px-2.5 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 text-xs focus:outline-none focus:border-blue-500 transition-colors duration-150"
               >
-                <option value="">Unassigned template</option>
+                <option value="">{loadingBuses ? 'Loading fleet...' : 'Unassigned template'}</option>
                 {availableBuses.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.plate}
+                    {b.licensePlate} ({b.busNumber})
                   </option>
                 ))}
               </select>
