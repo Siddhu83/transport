@@ -79,6 +79,7 @@ export interface ActiveSosIncident {
   dispatchedReliefBusPlate?: string;
   triggeredAt: number;
   notes?: string;
+  isSimulated?: boolean;
 }
 
 export const ControlTower: React.FC = () => {
@@ -137,7 +138,7 @@ export const ControlTower: React.FC = () => {
             const incidentId: string = first.incidentId || first.id;
 
             setActiveIncident((prev) => {
-              if (prev && (prev.id === incidentId || prev.id.startsWith('incident-'))) {
+              if (prev && (prev.id === incidentId || prev.isSimulated)) {
                 return prev;
               }
               return {
@@ -160,13 +161,14 @@ export const ControlTower: React.FC = () => {
                 dispatchedReliefBusId: first.reliefBusId || undefined,
                 triggeredAt: new Date(first.createdAt).getTime(),
                 notes: first.notes,
+                isSimulated: false,
               };
             });
           } else {
             // Clear resolved backend incidents unless a local simulation/SSE SOS is active
             setActiveIncident((prev) => {
               if (!prev) return null;
-              if (prev.id.startsWith('incident-') || prev.id.startsWith('sos-')) return prev;
+              if (prev.isSimulated || prev.id.startsWith('sos-')) return prev;
               return null;
             });
           }
@@ -575,13 +577,13 @@ export const ControlTower: React.FC = () => {
       // If clicked bus is in SOS / Emergency state, immediately bind active incident & render 5km circle!
       if (props.status === 'SOS') {
         setActiveIncident({
-          id: `incident-${props.busId}`,
+          id: `sos-${props.busId}`,
           busId: props.busId,
           plateNumber: props.plateNumber || `BUS-${props.busId.slice(0, 4).toUpperCase()}`,
           routeId: props.routeId || 'campus-corridor',
           routeName: props.routeName || 'Campus Corridor',
-          driverName: 'Fleet Captain',
-          driverPhone: '+91 98480 22334',
+          driverName: props.driverName || 'Fleet Captain',
+          driverPhone: props.driverPhone || '+91 98480 22334',
           latitude: lat,
           longitude: lng,
           reason: 'MECHANICAL_BREAKDOWN',
@@ -589,7 +591,8 @@ export const ControlTower: React.FC = () => {
           passengerCount: props.passengerCount || 38,
           status: 'OPEN',
           triggeredAt: Date.now(),
-          notes: 'Emergency breakdown triggered from driver console.',
+          notes: 'Live breakdown signal received from driver console.',
+          isSimulated: false,
         });
       }
     }
@@ -623,7 +626,8 @@ export const ControlTower: React.FC = () => {
       passengerCount: 42,
       status: 'OPEN',
       triggeredAt: Date.now(),
-      notes: 'Coolant hose rupture on expressway. Engine overheating, pulled to shoulder safely.',
+      notes: 'Simulated drill only — coolant hose test scenario (no live alert broadcast).',
+      isSimulated: true,
     };
 
     setActiveIncident(newIncident);
@@ -688,13 +692,12 @@ export const ControlTower: React.FC = () => {
     if (!activeIncident) return;
 
     const targetId = activeIncident.id;
-    const isSimulated = targetId.startsWith('incident-');
+    const isSimulated = Boolean(activeIncident.isSimulated) || targetId.startsWith('incident-');
     const isSseDerived = targetId.startsWith('sos-');
 
     dismissedIncidentIdsRef.current.add(targetId);
-    if (isSseDerived) {
-      dismissedSosBusesRef.current.add(activeIncident.busId);
-    }
+    // Always suppress live SSE SOS re-triggers for this bus until its telemetry recovers from SOS
+    dismissedSosBusesRef.current.add(activeIncident.busId);
 
     setActiveIncident(null);
 
@@ -968,10 +971,14 @@ export const ControlTower: React.FC = () => {
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-sm font-semibold text-slate-50 truncate">
-                    SOS incident · {activeIncident.plateNumber}
+                    {activeIncident.isSimulated ? 'SOS drill simulation' : 'SOS incident'} · {activeIncident.plateNumber}
                   </h2>
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-300">
-                    {activeIncident.status === 'DISPATCHED' ? 'Relief dispatched' : 'Open'}
+                    {activeIncident.isSimulated
+                      ? 'Drill only'
+                      : activeIncident.status === 'DISPATCHED'
+                      ? 'Relief dispatched'
+                      : 'Open'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-0.5 truncate">
