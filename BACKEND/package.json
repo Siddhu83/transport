@@ -13,6 +13,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
+    "export:cloud": "tsx src/scripts/exportSeedToCloud.ts",
     "lint": "eslint src/**/*.ts",
     "test": "node --import tsx --test"
   },
