@@ -113,7 +113,25 @@ export class SSEHub {
     this.subscriberRedis.on('message', (channel, message) => {
       if (channel === 'telemetry:broadcast') {
         try {
-          const ping: TelemetryPing = JSON.parse(message);
+          const payload = JSON.parse(message) as Partial<TelemetryPing> & { type?: string; busId?: string };
+
+          if (payload.type === 'SOS_RESOLVED' && payload.busId) {
+            const existing = this.activeBuses.get(payload.busId);
+            if (existing && (existing.status === 'SOS' || (existing.status as string) === 'EMERGENCY')) {
+              this.activeBuses.set(payload.busId, { ...existing, status: 'ACTIVE' });
+            }
+            return;
+          }
+
+          if (payload.type === 'RELIEF_DISPATCHED') {
+            return;
+          }
+
+          if (!payload.busId || typeof payload.latitude !== 'number' || typeof payload.longitude !== 'number') {
+            return;
+          }
+
+          const ping = payload as TelemetryPing;
           if (ping.status === 'OFF_DUTY') {
             this.activeBuses.delete(ping.busId);
           } else {
