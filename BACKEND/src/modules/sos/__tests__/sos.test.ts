@@ -2,28 +2,64 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../../../app.js';
-import { redis } from '../../../infrastructure/redis.js';
+import { prisma } from '../../../infrastructure/prisma.js';
+import { redis, ensureRedisConnected } from '../../../infrastructure/redis.js';
+import { sosQueue } from '../sos.queue.js';
 import { Role, PassengerBand, SosReason } from '@prisma/client';
 import { findCandidateReliefBuses } from '../sos.service.js';
 
 describe('Sprint 10: In-Memory SOS Breakdown Engine & Radius Sweep Algorithm', () => {
   const app = buildApp();
+  const suffix = randomUUID().slice(0, 8);
   const disabledBusId = randomUUID();
   const reliefBusId = randomUUID();
   const distantBusId = randomUUID();
   const testRouteId = randomUUID();
+  const driverUserId = randomUUID();
 
   let driverToken: string;
   let adminToken: string;
   let studentToken: string;
+  let triggeredIncidentId: string | null = null;
 
   before(async () => {
+    await ensureRedisConnected().catch(() => {});
     await app.ready();
+
+    try {
+      await prisma.route.create({
+        data: {
+          id: testRouteId,
+          routeNumber: `R-SOS-${suffix}`,
+          name: `Test SOS Route ${suffix}`,
+        },
+      });
+      await prisma.bus.create({
+        data: {
+          id: disabledBusId,
+          busNumber: `BUS-SOS-${suffix}`,
+          licensePlate: `TS-SOS-${suffix}`,
+          capacity: 50,
+          currentRouteId: testRouteId,
+        },
+      });
+      await prisma.user.create({
+        data: {
+          id: driverUserId,
+          email: `driver.sos.${suffix}@college.edu`,
+          passwordHash: 'test-hash-not-used',
+          name: 'SOS Test Driver',
+          role: Role.DRIVER,
+          assignedBusId: disabledBusId,
+          assignedRouteId: testRouteId,
+        },
+      });
+    } catch {}
 
     // Driver JWT
     driverToken = app.jwt.sign({
-      userId: randomUUID(),
-      email: 'driver.sos@college.edu',
+      userId: driverUserId,
+      email: `driver.sos.${suffix}@college.edu`,
       role: Role.DRIVER,
       assignedBusId: disabledBusId,
       assignedRouteId: testRouteId,
@@ -45,14 +81,24 @@ describe('Sprint 10: In-Memory SOS Breakdown Engine & Radius Sweep Algorithm', (
   });
 
   after(async () => {
-    // Cleanup Redis keys
+    // Cleanup temporary test rows & Redis keys without touching live campus buses
+    try {
+      await prisma.sosIncident.deleteMany({ where: { busId: disabledBusId } });
+      await prisma.user.deleteMany({ where: { id: driverUserId } });
+      await prisma.bus.deleteMany({ where: { id: disabledBusId } });
+      await prisma.route.deleteMany({ where: { id: testRouteId } });
+    } catch {}
     try {
       await redis.del('buses:live');
       await redis.del(`bus:${disabledBusId}:state`);
       await redis.del(`bus:${reliefBusId}:state`);
       await redis.del(`bus:${distantBusId}:state`);
     } catch {}
+    try {
+      await sosQueue.close();
+    } catch {}
     await app.close();
+    await prisma.$disconnect();
     redis.disconnect();
   });
 
@@ -84,6 +130,7 @@ describe('Sprint 10: In-Memory SOS Breakdown Engine & Radius Sweep Algorithm', (
     assert.equal(body.incident.strandedPassengerBand, PassengerBand.BAND_B_15_TO_30);
     assert.equal(body.incident.reason, SosReason.MECHANICAL_BREAKDOWN);
     assert.ok(Array.isArray(body.candidateReliefBuses));
+    triggeredIncidentId = body.incident.incidentId;
   });
 
   test('POST /api/v1/sos/trigger rejects invalid payload with 400 Bad Request', async () => {
@@ -203,5 +250,65 @@ describe('Sprint 10: In-Memory SOS Breakdown Engine & Radius Sweep Algorithm', (
       },
     });
     assert.equal(studentRes.statusCode, 403);
+  });
+
+  test('POST /api/v1/sos/:id/resolve marks incident RESOLVED and removes it from /api/v1/sos/active', async () => {
+    assert.ok(triggeredIncidentId, 'Expected incidentId from trigger test');
+
+    // Triggering a second SOS on the same bus should retire the first one so active incidents don't stack
+    const secondTriggerRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sos/trigger',
+      headers: { authorization: `Bearer ${driverToken}` },
+      payload: {
+        busId: disabledBusId,
+        routeId: testRouteId,
+        latitude: 17.892,
+        longitude: 83.385,
+        strandedPassengerBand: PassengerBand.BAND_B_15_TO_30,
+        reason: SosReason.MECHANICAL_BREAKDOWN,
+        notes: 'Duplicate trigger check',
+      },
+    });
+    assert.equal(secondTriggerRes.statusCode, 202);
+    const secondIncidentId = JSON.parse(secondTriggerRes.payload).incident.incidentId as string;
+
+    const midActiveRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/sos/active',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(midActiveRes.statusCode, 200);
+    const forBus = JSON.parse(midActiveRes.payload).incidents.filter(
+      (inc: { busId?: string }) => inc.busId === disabledBusId
+    );
+    assert.equal(forBus.length, 1, 'Duplicate SOS triggers for the same bus must not stack multiple OPEN rows');
+    assert.equal(forBus[0].incidentId, secondIncidentId);
+
+    const resolveRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sos/${secondIncidentId}/resolve`,
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+      },
+      payload: { resolutionNotes: 'Cleared by test cleanup' },
+    });
+    assert.equal(resolveRes.statusCode, 200);
+    const resolveBody = JSON.parse(resolveRes.payload);
+    assert.equal(resolveBody.incident.status, 'RESOLVED');
+
+    const activeRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/sos/active',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+      },
+    });
+    assert.equal(activeRes.statusCode, 200);
+    const activeBody = JSON.parse(activeRes.payload);
+    const stillOpen = activeBody.incidents.find(
+      (inc: { busId?: string }) => inc.busId === disabledBusId
+    );
+    assert.equal(stillOpen, undefined, 'Resolved bus must not have any remaining OPEN incidents in /api/v1/sos/active');
   });
 });
