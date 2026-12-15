@@ -150,6 +150,20 @@ export async function triggerSosIncident(
       }
 
       if (targetBus && fallbackDriver && targetRoute) {
+        // Retire any pre-existing open incidents for this bus so duplicate triggers don't stack
+        await tx.sosIncident.updateMany({
+          where: {
+            busId: targetBus.id,
+            status: {
+              in: [SosIncidentStatus.OPEN, SosIncidentStatus.ACKNOWLEDGED, SosIncidentStatus.DISPATCHED],
+            },
+          },
+          data: {
+            status: SosIncidentStatus.RESOLVED,
+            resolvedAt: new Date(),
+          },
+        });
+
         // Update bus status to EMERGENCY
         await tx.bus.update({
           where: { id: targetBus.id },
@@ -252,7 +266,10 @@ export async function triggerSosIncident(
  */
 export async function getActiveSosIncidents(): Promise<SosIncidentResponse[]> {
   try {
-    const activeCutoff = new Date(Date.now() - 12 * 60 * 60 * 1000);
+    const nowMs = Date.now();
+    const activeCutoff = new Date(nowMs - 12 * 60 * 60 * 1000);
+    // Guard against future-dated rows left behind if the host clock shifted during testing
+    const futureCutoff = new Date(nowMs + 5 * 60 * 1000);
     const incidents = await prisma.sosIncident.findMany({
       where: {
         status: {
@@ -260,6 +277,10 @@ export async function getActiveSosIncidents(): Promise<SosIncidentResponse[]> {
         },
         createdAt: {
           gte: activeCutoff,
+          lte: futureCutoff,
+        },
+        bus: {
+          status: BusStatus.EMERGENCY,
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -442,13 +463,22 @@ export async function resolveSosIncident(
       });
     });
 
-    // Reset Redis status hash
+    // Reset Redis status hash and notify SSEHub in-memory fleet cache
     if (redis.status === 'ready' || redis.status === 'connect') {
       await redis.hset(`bus:${incident.busId}:state`, {
         status: 'ACTIVE',
         emergencyReason: '',
         emergencyBand: '',
       });
+      await redis.publish(
+        'telemetry:broadcast',
+        JSON.stringify({
+          type: 'SOS_RESOLVED',
+          busId: incident.busId,
+          incidentId,
+          timestamp: Date.now(),
+        })
+      );
     }
 
     return {
