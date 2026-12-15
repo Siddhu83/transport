@@ -731,111 +731,74 @@ export const ControlTower: React.FC = () => {
           sidebarOpen ? 'w-[360px] translate-x-0' : '-translate-x-[360px] w-0 overflow-hidden border-r-0'
         }`}
       >
-        {/* Sidebar Header */}
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#161e2e] border border-slate-800 flex items-center justify-center text-blue-400 shrink-0">
-              <Compass className="w-4 h-4" />
+        {/* Sidebar Header & Navigation */}
+        <div className="p-4 border-b border-slate-800 space-y-3 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-[#161e2e] border border-slate-800 flex items-center justify-center text-blue-400 shrink-0">
+                <Compass className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-sm font-semibold tracking-tight text-slate-50 truncate">
+                  Control Tower
+                </h1>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 tabular-nums">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      isConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                    }`}
+                  />
+                  <span className="truncate">
+                    {isConnected ? `Live · ${latencyMs || 28} ms` : 'Connecting...'}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-sm font-semibold tracking-tight text-slate-50 truncate">
-                Control Tower
-              </h1>
-              <p className="text-[11px] text-slate-400 truncate">Fleet dispatch & oversight</p>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-slate-800 text-slate-400 hover:text-slate-100 border border-slate-800 transition-colors duration-150 flex items-center justify-center cursor-pointer"
+                title="Open live student map"
+                aria-label="Open live student map"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/30 transition-colors duration-150 flex items-center justify-center cursor-pointer"
+                title="Sign out"
+                aria-label="Sign out of Control Tower"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => navigate('/admin/buses')}
-              className="h-8 px-2 rounded-lg bg-[#161e2e] hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-800 text-xs font-medium transition-colors duration-150 flex items-center gap-1 cursor-pointer"
-              title="Open Fleet Manager"
+              className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-800 text-xs font-medium transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Bus className="w-3.5 h-3.5 text-blue-400" />
-              <span>Fleet</span>
+              <span>Fleet Manager</span>
             </button>
             <button
               type="button"
               onClick={() => navigate('/admin/route-studio')}
-              className="h-8 px-2 rounded-lg bg-blue-600/15 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/30 text-xs font-medium transition-colors duration-150 flex items-center gap-1 cursor-pointer"
-              title="Open Route Studio"
+              className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-800 text-xs font-medium transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <RouteIcon className="w-3.5 h-3.5" />
-              <span>Studio</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-slate-800 text-slate-400 hover:text-slate-100 border border-slate-800 transition-colors duration-150 flex items-center justify-center cursor-pointer"
-              title="Open live student map"
-              aria-label="Open live student map"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/30 transition-colors duration-150 flex items-center justify-center cursor-pointer"
-              title="Sign out"
-              aria-label="Sign out of Control Tower"
-            >
-              <LogOut className="w-3.5 h-3.5" />
+              <RouteIcon className="w-3.5 h-3.5 text-blue-400" />
+              <span>Route Studio</span>
             </button>
           </div>
         </div>
 
-        {/* Live Stream Bar */}
-        <div className="px-4 py-2 bg-[#0d121c] border-b border-slate-800 flex items-center justify-between text-[11px]">
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isConnected ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-            />
-            <span className="font-medium text-slate-300 tabular-nums">
-              {isConnected ? `Stream live · ${latencyMs || 28} ms` : 'Connecting to stream...'}
-            </span>
-          </div>
-          <span className="text-slate-400 tabular-nums">
-            {new Date().toLocaleTimeString()}
-          </span>
-        </div>
-
-        {/* Fleet KPI Summary */}
-        <div className="p-3 grid grid-cols-5 gap-1.5 border-b border-slate-800 bg-[#0d121c]/60 text-center">
-          <div className="py-2 px-1 rounded-lg bg-[#161e2e] border border-slate-800">
-            <div className="text-[11px] text-slate-400">Fleet</div>
-            <div className="text-sm font-semibold text-slate-100 tabular-nums mt-0.5">{metrics.total}</div>
-          </div>
-          <div className="py-2 px-1 rounded-lg bg-[#161e2e] border border-slate-800">
-            <div className="text-[11px] text-slate-400">Active</div>
-            <div className="text-sm font-semibold text-blue-400 tabular-nums mt-0.5">{metrics.nominal}</div>
-          </div>
-          <div className="py-2 px-1 rounded-lg bg-[#161e2e] border border-slate-800">
-            <div className="text-[11px] text-slate-400">Detour</div>
-            <div className="text-sm font-semibold text-amber-400 tabular-nums mt-0.5">{metrics.detour}</div>
-          </div>
-          <div className="py-2 px-1 rounded-lg bg-[#161e2e] border border-slate-800">
-            <div className="text-[11px] text-slate-400">Stale</div>
-            <div className="text-sm font-semibold text-amber-400 tabular-nums mt-0.5">{metrics.delayed}</div>
-          </div>
-          <div
-            className={`py-2 px-1 rounded-lg border ${
-              metrics.emergency > 0
-                ? 'bg-rose-500/10 border-rose-500/40'
-                : 'bg-[#161e2e] border-slate-800'
-            }`}
-          >
-            <div className={`text-[11px] ${metrics.emergency > 0 ? 'text-rose-300' : 'text-slate-400'}`}>SOS</div>
-            <div className={`text-sm font-semibold tabular-nums mt-0.5 ${metrics.emergency > 0 ? 'text-rose-400' : 'text-slate-300'}`}>
-              {metrics.emergency}
-            </div>
-          </div>
-        </div>
-
-        {/* Search & Filter Controls */}
-        <div className="p-3 space-y-2 border-b border-slate-800">
+        {/* Search & Unified Status Filter Badges */}
+        <div className="p-3.5 space-y-2.5 border-b border-slate-800 bg-[#0d121c]/60 shrink-0">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -847,26 +810,49 @@ export const ControlTower: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-5 gap-1 p-1 bg-[#090d14] rounded-lg border border-slate-800 text-[11px] font-medium">
-            {(['ALL', 'NOMINAL', 'DETOUR', 'DELAYED', 'EMERGENCY'] as const).map((tab) => (
-              <button
-                type="button"
-                key={tab}
-                onClick={() => setStatusFilter(tab)}
-                className={`py-1 rounded-md transition-colors duration-150 cursor-pointer ${
-                  statusFilter === tab
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {tab === 'EMERGENCY' ? 'SOS' : tab === 'NOMINAL' ? 'Active' : tab === 'DELAYED' ? 'Stale' : tab.charAt(0) + tab.slice(1).toLowerCase()}
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-1.5">
+            {([
+              { key: 'ALL', label: 'All', count: metrics.total },
+              { key: 'NOMINAL', label: 'Active', count: metrics.nominal },
+              { key: 'DETOUR', label: 'Detour', count: metrics.detour },
+              { key: 'DELAYED', label: 'Stale', count: metrics.delayed },
+              { key: 'EMERGENCY', label: 'SOS', count: metrics.emergency },
+            ] as const).map((tab) => {
+              const active = statusFilter === tab.key;
+              const isSosAlert = tab.key === 'EMERGENCY' && tab.count > 0 && !active;
+              return (
+                <button
+                  type="button"
+                  key={tab.key}
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`h-7 px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+                    active
+                      ? 'bg-blue-600 border-blue-500 text-white'
+                      : isSosAlert
+                      ? 'bg-rose-500/10 border-rose-500/35 text-rose-300 hover:bg-rose-500/15'
+                      : 'bg-[#161e2e] border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1 rounded text-[10px] tabular-nums leading-tight ${
+                      active
+                        ? 'bg-blue-500/50 text-white'
+                        : isSosAlert
+                        ? 'bg-rose-500/20 text-rose-300'
+                        : 'bg-[#090d14] text-slate-300'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Vehicle Roster List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2">
           {!isConnected && vehicles.length === 0 ? (
             <SidebarSkeleton count={5} />
           ) : filteredVehicles.length === 0 ? (
