@@ -745,11 +745,20 @@ export const ControlTower: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/buses')}
+              className="h-8 px-2 rounded-lg bg-[#161e2e] hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-800 text-xs font-medium transition-colors duration-150 flex items-center gap-1 cursor-pointer"
+              title="Open Fleet Manager"
+            >
+              <Bus className="w-3.5 h-3.5 text-blue-400" />
+              <span>Fleet</span>
+            </button>
             <button
               type="button"
               onClick={() => navigate('/admin/route-studio')}
-              className="h-8 px-2.5 rounded-lg bg-blue-600/15 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/30 text-xs font-medium transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-2 rounded-lg bg-blue-600/15 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/30 text-xs font-medium transition-colors duration-150 flex items-center gap-1 cursor-pointer"
               title="Open Route Studio"
             >
               <RouteIcon className="w-3.5 h-3.5" />
