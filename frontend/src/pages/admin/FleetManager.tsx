@@ -8,10 +8,7 @@ import {
   Pencil,
   Trash2,
   Route as RouteIcon,
-  LogOut,
   AlertCircle,
-  Users,
-  Phone,
   Loader2,
 } from 'lucide-react';
 import { ENDPOINTS } from '../../config/api';
@@ -188,43 +185,33 @@ export const FleetManager: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    AuthService.clearSession();
-    navigate('/admin/login', { replace: true });
-  };
-
-  const summaryCards: Array<{ key: FilterTab; label: string; value: number; tone: string }> = [
-    { key: 'ALL', label: 'Total fleet', value: metrics.total, tone: 'text-slate-100' },
-    { key: 'ACTIVE', label: 'Active', value: metrics.active, tone: 'text-emerald-400' },
-    { key: 'MAINTENANCE', label: 'Maintenance', value: metrics.maintenance, tone: 'text-amber-400' },
-    { key: 'INACTIVE', label: 'Inactive', value: metrics.inactive, tone: 'text-slate-300' },
-    { key: 'EMERGENCY', label: 'SOS emergency', value: metrics.emergency, tone: 'text-rose-400' },
+  const filterTabs: Array<{ key: FilterTab; label: string; count: number }> = [
+    { key: 'ALL', label: 'All', count: metrics.total },
+    { key: 'ACTIVE', label: 'Active', count: metrics.active },
+    { key: 'MAINTENANCE', label: 'Maintenance', count: metrics.maintenance },
+    { key: 'INACTIVE', label: 'Inactive', count: metrics.inactive },
+    { key: 'EMERGENCY', label: 'SOS', count: metrics.emergency },
   ];
 
   return (
-    <div className="min-h-screen w-screen overflow-y-auto bg-[#090d14] text-slate-100 font-sans">
-      {/* Top Workspace Bar */}
-      <header className="sticky top-0 z-20 h-16 px-6 bg-[#101622] border-b border-slate-800 flex items-center justify-between gap-4">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#090d14] text-slate-100 font-sans">
+      {/* Compact Workspace Header */}
+      <header className="h-14 px-5 bg-[#101622] border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/admin')}
-            className="h-9 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0"
+            className="h-8 px-2.5 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Control Tower</span>
           </button>
 
-          <div className="h-5 w-px bg-slate-800 shrink-0" />
+          <div className="h-4 w-px bg-slate-800 shrink-0" />
 
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#161e2e] border border-slate-800 flex items-center justify-center text-blue-400 shrink-0">
-              <Bus className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm font-semibold text-slate-50 truncate">Fleet Manager</h1>
-              <p className="text-[11px] text-slate-400 truncate">Vehicles, corridors & crew credentials</p>
-            </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <Bus className="w-4 h-4 text-blue-400 shrink-0" />
+            <h1 className="text-sm font-semibold text-slate-50 truncate">Fleet Manager</h1>
           </div>
         </div>
 
@@ -232,7 +219,7 @@ export const FleetManager: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/admin/route-studio')}
-            className="h-9 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             <RouteIcon className="w-3.5 h-3.5 text-blue-400" />
             <span className="hidden sm:inline">Route Studio</span>
@@ -243,27 +230,67 @@ export const FleetManager: React.FC = () => {
               setEditingBus(null);
               setModalOpen(true);
             }}
-            className="h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Add bus</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-9 h-9 rounded-lg bg-[#161e2e] hover:bg-rose-500/15 border border-slate-800 hover:border-rose-500/30 text-slate-400 hover:text-rose-400 flex items-center justify-center transition-colors duration-150 cursor-pointer"
-            title="Sign out"
-            aria-label="Sign out"
-          >
-            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto p-6 space-y-5">
+      {/* Single-Row Search & Inline Count Filter Bar */}
+      <div className="px-5 py-3 bg-[#0d121c] border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="relative w-full sm:w-80">
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search bus, plate, corridor, or crew..."
+            className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#090d14] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {filterTabs.map((tab) => {
+            const active = statusFilter === tab.key;
+            const isSosAlert = tab.key === 'EMERGENCY' && tab.count > 0 && !active;
+            return (
+              <button
+                type="button"
+                key={tab.key}
+                onClick={() => setStatusFilter(tab.key)}
+                className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+                  active
+                    ? 'bg-blue-600 border-blue-500 text-white'
+                    : isSosAlert
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/15'
+                    : 'bg-[#101622] border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums leading-none ${
+                    active
+                      ? 'bg-blue-500/50 text-white'
+                      : isSosAlert
+                      ? 'bg-rose-500/20 text-rose-300'
+                      : 'bg-[#161e2e] text-slate-300'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main Scrollable Fleet List Area */}
+      <main className="flex-1 min-h-0 p-5 flex flex-col gap-3 overflow-hidden max-w-7xl w-full mx-auto">
         {errorBanner && (
-          <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
               <span>{errorBanner}</span>
             </div>
@@ -277,52 +304,11 @@ export const FleetManager: React.FC = () => {
           </div>
         )}
 
-        {/* Fleet Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {summaryCards.map((card) => {
-            const isActive = statusFilter === card.key;
-            return (
-              <button
-                type="button"
-                key={card.key}
-                onClick={() => setStatusFilter(card.key)}
-                className={`text-left p-4 rounded-xl border transition-colors duration-150 cursor-pointer ${
-                  isActive
-                    ? 'bg-blue-500/10 border-blue-500/50'
-                    : 'bg-[#101622] border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                <div className="text-[11px] text-slate-400">{card.label}</div>
-                <div className={`text-xl font-semibold tabular-nums mt-1 ${card.tone}`}>{card.value}</div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Search & Filter Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search bus, plate, corridor, driver, or in-charge..."
-              className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#101622] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
-            />
-          </div>
-
-          <span className="text-xs text-slate-400 tabular-nums">
-            Showing {filteredBuses.length} of {buses.length} vehicles
-          </span>
-        </div>
-
-        {/* Fleet Registry Table */}
-        <div className="rounded-xl bg-[#101622] border border-slate-800 overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="flex-1 min-h-0 rounded-xl bg-[#101622] border border-slate-800 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#0d121c] border-b border-slate-800 text-[11px] font-medium text-slate-400">
+              <thead className="sticky top-0 z-10 bg-[#0d121c] border-b border-slate-800">
+                <tr className="text-[11px] font-medium text-slate-400">
                   <th className="py-3 px-4">Vehicle</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Seats</th>
@@ -349,7 +335,7 @@ export const FleetManager: React.FC = () => {
                   <tr>
                     <td colSpan={7} className="py-12 px-4 text-center text-slate-400">
                       {buses.length === 0
-                        ? 'No vehicles configured yet. Click "Add bus" to provision your first vehicle.'
+                        ? 'No vehicles configured yet. Click "Add bus" to add your first bus.'
                         : 'No vehicles match the active search or status filter.'}
                     </td>
                   </tr>
@@ -368,12 +354,9 @@ export const FleetManager: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 px-4 tabular-nums text-slate-300 font-medium">
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-slate-500" />
-                            {bus.capacity}
-                          </span>
+                          {bus.capacity}
                         </td>
-                        <td className="py-3 px-4 max-w-[200px]">
+                        <td className="py-3 px-4 max-w-[220px]">
                           {bus.currentRoute ? (
                             <div>
                               <span className="font-medium text-blue-400">{bus.currentRoute.routeNumber}</span>
@@ -385,32 +368,26 @@ export const FleetManager: React.FC = () => {
                             <span className="text-slate-500">Unassigned</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 max-w-[200px]">
+                        <td className="py-3 px-4 max-w-[210px]">
                           {bus.driver ? (
                             <div>
                               <div className="font-medium text-slate-200 truncate">{bus.driver.name}</div>
                               <div className="text-[11px] text-slate-400 truncate">{bus.driver.email}</div>
                               {bus.driver.phoneNumber && (
-                                <div className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1 mt-0.5">
-                                  <Phone className="w-3 h-3" />
-                                  {bus.driver.phoneNumber}
-                                </div>
+                                <div className="text-[11px] text-slate-500 tabular-nums">{bus.driver.phoneNumber}</div>
                               )}
                             </div>
                           ) : (
                             <span className="text-slate-500">Unassigned</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 max-w-[200px]">
+                        <td className="py-3 px-4 max-w-[210px]">
                           {bus.incharge ? (
                             <div>
                               <div className="font-medium text-slate-200 truncate">{bus.incharge.name}</div>
                               <div className="text-[11px] text-slate-400 truncate">{bus.incharge.email}</div>
                               {bus.incharge.phoneNumber && (
-                                <div className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1 mt-0.5">
-                                  <Phone className="w-3 h-3" />
-                                  {bus.incharge.phoneNumber}
-                                </div>
+                                <div className="text-[11px] text-slate-500 tabular-nums">{bus.incharge.phoneNumber}</div>
                               )}
                             </div>
                           ) : (
