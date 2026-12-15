@@ -14,7 +14,7 @@ This document details the master engineering roadmap for developing, testing, an
 - **Phase 7 (Sprint 18) — ✅ Completed:** Spatial Safety & Off-Route Detour Detection Engine
 - **Phase 8 (Sprints 19–21) — ✅ Completed:** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
 - **Phase 9 (Sprint 22+) — ✅ Completed:** Frontend UX Polish, 404 Resilience, Skeletons, Directional Arrow Markers & Dual-Theme Fleet Palette (`busMarker.ts`), Unified Poppins `unslop` UI Pass (`RideStatusSheet`, `AdminLogin`, `ControlTower`, `RouteStudio`) & SOS Alert/Cache Reliability Fixes
-- **Phase 10 (Sprints 23–24) — 🚧 In Progress (Sprint 23 Done; Sprint 24 Next):** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`BACKEND/src/modules/buses` done; `FleetManager.tsx` & `RouteStudio` dynamic bus sync next)
+- **Phase 10 (Sprints 23–24) — ✅ Completed:** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`BACKEND/src/modules/buses`, `FleetManager.tsx`, `BusOnboardingModal.tsx`, dynamic `RouteStudio` bus selector, and `DRIVER_APP` auth hydration)
 - **Phase 11 (Sprints 25–26) — 🚧 In Progress (App code & CI complete; hardware endurance test & release signing next):** Native Android Capacitor APK Wrapper, Cloud CI Signed Release Pipeline, Runtime URL Switcher, Doze-Proof Foreground Service (`TrackingService.java`), Startup GPS Readiness Check & Server Clock Auto-Calibration
 - **Phase 12 (Sprints 27–28) — 🚧 In Progress (`/healthz`/`readyz` done; hardening & cloud deploy planned):** Infrastructure Hardening, Free-Tier Cloud Deployment, Stress Testing & Production Rollout
 
@@ -33,7 +33,7 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | ✅ Done | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | ✅ Done | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
 | **Phase 9: UX Polish, Arrows & UI Craft** | Sprint 22+ | ✅ Done | 404 Page, Skeletons, Directional Arrows, `unslop` UI & SOS Hardening | Zero-Layout Shift UX, Rotated Colored Bus Arrows, Refined Sheets/HUD & Clean SOS State |
-| **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | 🚧 In Progress | Sprint 23 Schema & `/api/v1/buses` Done; Sprint 24 Admin Fleet UI Next | Transactional Bus + Driver + In-Charge API & Full Bus CRUD |
+| **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | ✅ Done | Schema Dual Crew, `/api/v1/buses` & Admin Fleet Manager UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
 | **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Phases 11A–11C & Field GPS/Clock Fixes Implemented; Hardware Test Next | `TrackingService.java`, `GpsReadinessBanner`, Server Clock Calibration & Signed CI APK |
 | **Phase 12: Hardening & Production** | Sprints 27–28 | 🚧 In Progress | `/healthz` + `/readyz` Done; Cloud Deploy & Load Test Planned | Free-Tier Cloud Deployment, Circuit Breakers & 100-Bus Rollout |
 
@@ -383,7 +383,7 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.10 Phase 10: Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`🚧 IN PROGRESS — SPRINT 23 DONE`)
+### 3.10 Phase 10: Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`✅ COMPLETED`)
 
 #### Sprint 23: Schema Evolution (Dual Crew + Phone), Transactional Bus CRUD API & Credential Provisioning (`✅ COMPLETED`)
 - **Objective:** Eliminate the single-user-per-bus schema limitation and implement `SUPER_ADMIN`-protected `/api/v1/buses` REST endpoints to create, read, update, and delete buses alongside simultaneous Driver and Bus In-Charge account provisioning and route binding.
@@ -405,7 +405,7 @@ This document details the master engineering roadmap for developing, testing, an
   - Automated integration tests covering: atomic bus + driver + in-charge creation, full `GET/PATCH/DELETE` bus CRUD lifecycle, `409 Conflict` duplicate plate/email checks, `403 Forbidden` guards for `DRIVER`/`STUDENT` tokens, and Redis state cleanup on bus deletion/route change.
 - **Contract Mappings:** [01_requirements_and_roles.md §2](https://github.com/Siddhu83/transport/docs/01_requirements_and_roles.md#2-role-based-access-control-rbac-matrix), [01_requirements_and_roles.md §3.3](https://github.com/Siddhu83/transport/docs/01_requirements_and_roles.md#33-super-admin-persona), [02_system_architecture.md §2](https://github.com/Siddhu83/transport/docs/02_system_architecture.md#2-telemetry-processing-pipeline-the-hot-path).
 
-#### Sprint 24: Super Admin Fleet Manager UI, Crew Credential Configurator & Live Route Studio Sync
+#### Sprint 24: Super Admin Fleet Manager UI, Crew Credential Configurator & Live Route Studio Sync (`✅ COMPLETED`)
 - **Objective:** Build the Super Admin Fleet Management portal (`Control Tower -> Fleet Manager`) for end-to-end Bus CRUD, interactive corridor assignment, and Driver / Bus In-Charge credential configuration, and replace static mock vehicle lists across the frontend.
 - **Key Tasks:**
   1. **Fleet Management Page (`frontend/src/pages/admin/FleetManager.tsx` & `/admin/buses`):**
