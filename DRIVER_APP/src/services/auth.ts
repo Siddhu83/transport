@@ -17,6 +17,7 @@ export interface DriverProfile {
   routeName?: string;
   routeNumber?: string;
   capacity?: number;
+  phoneNumber?: string | null;
   // Ephemeral Delegation Claims (Sprint 17)
   isDelegated?: boolean;
   parentDriverId?: string;
@@ -101,6 +102,7 @@ export class AuthService {
       throw new Error(data.message || 'Invalid email or password');
     }
 
+    const busMeta = data.user.bus || {};
     const session: AuthSession = {
       token: data.token,
       user: {
@@ -109,14 +111,16 @@ export class AuthService {
         name: data.user.name,
         role: data.user.role,
         assignedBusId: data.user.assignedBusId,
-        assignedRouteId: data.user.assignedRouteId,
+        assignedRouteId: data.user.assignedRouteId ?? busMeta.currentRouteId ?? null,
+        phoneNumber: data.user.phoneNumber ?? null,
         busNumber:
           data.user.busNumber ||
+          busMeta.busNumber ||
           (data.user.assignedBusId ? `BUS-${data.user.assignedBusId.slice(0, 4).toUpperCase()}` : 'UNASSIGNED'),
-        licensePlate: data.user.licensePlate || data.user.busNumber || undefined,
-        routeNumber: data.user.routeNumber || undefined,
-        routeName: data.user.routeName || 'Campus Route Corridor',
-        capacity: data.user.capacity || 55,
+        licensePlate: data.user.licensePlate || busMeta.licensePlate || data.user.busNumber || undefined,
+        routeNumber: data.user.routeNumber || busMeta.routeNumber || undefined,
+        routeName: data.user.routeName || busMeta.routeName || 'Campus Route Corridor',
+        capacity: data.user.capacity || busMeta.capacity || 55,
       },
     };
 
