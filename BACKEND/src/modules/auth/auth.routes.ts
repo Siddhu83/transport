@@ -6,6 +6,65 @@ import { authenticate, requireRoles } from './rbac.middleware.js';
 import { delegationRoutes } from './delegation.routes.js';
 import { Role } from '@prisma/client';
 
+interface UserWithTransitRelations {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  phoneNumber: string | null;
+  assignedBusId: string | null;
+  assignedRouteId: string | null;
+  createdAt?: Date;
+  assignedBus: {
+    id: string;
+    busNumber: string;
+    licensePlate: string;
+    capacity: number;
+    status: string;
+    currentRouteId: string | null;
+    currentRoute: { id: string; routeNumber: string; name: string } | null;
+  } | null;
+  assignedRoute: { id: string; routeNumber: string; name: string } | null;
+}
+
+function buildAuthUserView(user: UserWithTransitRelations) {
+  const effectiveRouteId = user.assignedRouteId || user.assignedBus?.currentRouteId || null;
+  const effectiveRoute = user.assignedRoute || user.assignedBus?.currentRoute || null;
+  const busNumber = user.assignedBus?.busNumber ?? null;
+  const licensePlate = user.assignedBus?.licensePlate ?? null;
+  const capacity = user.assignedBus?.capacity ?? null;
+  const routeNumber = effectiveRoute?.routeNumber ?? null;
+  const routeName = effectiveRoute?.name ?? null;
+
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    phoneNumber: user.phoneNumber ?? null,
+    assignedBusId: user.assignedBusId,
+    assignedRouteId: effectiveRouteId,
+    busNumber,
+    licensePlate,
+    capacity,
+    routeNumber,
+    routeName,
+    bus: user.assignedBus
+      ? {
+          id: user.assignedBus.id,
+          busNumber: user.assignedBus.busNumber,
+          licensePlate: user.assignedBus.licensePlate,
+          capacity: user.assignedBus.capacity,
+          status: user.assignedBus.status,
+          currentRouteId: user.assignedBus.currentRouteId,
+          routeNumber,
+          routeName,
+        }
+      : null,
+    ...(user.createdAt ? { createdAt: user.createdAt } : {}),
+  };
+}
+
 export async function authRoutes(fastify: FastifyInstance) {
   // Register Ephemeral Shift Delegation Sub-Plugin (Sprint 16)
   fastify.register(delegationRoutes, { prefix: '/delegation' });
@@ -61,13 +120,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const effectiveRouteId = user.assignedRouteId || user.assignedBus?.currentRouteId || null;
-    const effectiveRoute = user.assignedRoute || user.assignedBus?.currentRoute || null;
-    const busNumber = user.assignedBus?.busNumber ?? null;
-    const licensePlate = user.assignedBus?.licensePlate ?? null;
-    const capacity = user.assignedBus?.capacity ?? null;
-    const routeNumber = effectiveRoute?.routeNumber ?? null;
-    const routeName = effectiveRoute?.name ?? null;
+    const userView = buildAuthUserView(user);
 
     // Sign JWT token
     const token = fastify.jwt.sign({
@@ -75,32 +128,22 @@ export async function authRoutes(fastify: FastifyInstance) {
       email: user.email,
       name: user.name,
       role: user.role,
-      assignedBusId: user.assignedBusId,
-      assignedRouteId: effectiveRouteId,
-      busNumber,
-      licensePlate,
-      capacity,
-      routeNumber,
-      routeName,
+      phone: user.phoneNumber ?? undefined,
+      phoneNumber: user.phoneNumber ?? null,
+      assignedBusId: userView.assignedBusId,
+      assignedRouteId: userView.assignedRouteId,
+      busNumber: userView.busNumber,
+      licensePlate: userView.licensePlate,
+      capacity: userView.capacity,
+      routeNumber: userView.routeNumber,
+      routeName: userView.routeName,
     });
 
     return reply.code(200).send({
       statusCode: 200,
       message: 'Login successful',
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        assignedBusId: user.assignedBusId,
-        assignedRouteId: effectiveRouteId,
-        busNumber,
-        licensePlate,
-        capacity,
-        routeNumber,
-        routeName,
-      },
+      user: userView,
     });
   });
 
@@ -122,7 +165,7 @@ export async function authRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const { email, password, name, role, assignedBusId, assignedRouteId } = parseResult.data;
+      const { email, password, name, role, assignedBusId, assignedRouteId, phoneNumber } = parseResult.data;
 
       const existingUser = await prisma.user.findUnique({
         where: { email },
@@ -143,6 +186,7 @@ export async function authRoutes(fastify: FastifyInstance) {
           email,
           passwordHash,
           name,
+          phoneNumber,
           role,
           assignedBusId,
           assignedRouteId,
@@ -156,6 +200,7 @@ export async function authRoutes(fastify: FastifyInstance) {
           id: newUser.id,
           email: newUser.email,
           name: newUser.name,
+          phoneNumber: newUser.phoneNumber,
           role: newUser.role,
           assignedBusId: newUser.assignedBusId,
           assignedRouteId: newUser.assignedRouteId,
@@ -194,9 +239,26 @@ export async function authRoutes(fastify: FastifyInstance) {
         email: true,
         name: true,
         role: true,
+        phoneNumber: true,
         assignedBusId: true,
         assignedRouteId: true,
         createdAt: true,
+        assignedBus: {
+          select: {
+            id: true,
+            busNumber: true,
+            licensePlate: true,
+            capacity: true,
+            status: true,
+            currentRouteId: true,
+            currentRoute: {
+              select: { id: true, routeNumber: true, name: true },
+            },
+          },
+        },
+        assignedRoute: {
+          select: { id: true, routeNumber: true, name: true },
+        },
       },
     });
 
@@ -210,7 +272,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     return reply.code(200).send({
       statusCode: 200,
-      user,
+      user: buildAuthUserView(user),
     });
   });
 }
