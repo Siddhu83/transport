@@ -202,12 +202,17 @@ describe('Sprint 23: Fleet Lifecycle, Dual-Crew Onboarding & Bus CRUD API', () =
     assert.equal(incCreate.statusCode, 403);
   });
 
-  test('PATCH /api/v1/buses/:id updates bus, remaps route, clears Redis cache, and updates crew phone', async () => {
+  test('PATCH /api/v1/buses/:id updates bus, remaps route, clears Redis cache, and updates crew email/phone', async () => {
     assert.ok(createdBusId);
+    assert.ok(createdDriverId);
+    assert.ok(createdInchargeId);
     if (redis.status === 'ready') {
       await redis.hset(`bus:${createdBusId}:state`, { status: 'ACTIVE', routeId: routeId1 });
       await redis.hset(`bus:${createdBusId}:progress`, { currentStopOrder: '2' });
     }
+
+    const updatedDriverEmail = `driver.updated.${suffix}@college.edu`;
+    const updatedInchargeEmail = `incharge.updated.${suffix}@college.edu`;
 
     const res = await app.inject({
       method: 'PATCH',
@@ -218,7 +223,13 @@ describe('Sprint 23: Fleet Lifecycle, Dual-Crew Onboarding & Bus CRUD API', () =
         status: BusStatus.MAINTENANCE,
         currentRouteId: routeId2,
         driver: {
+          userId: createdDriverId,
+          email: updatedDriverEmail,
           phoneNumber: '+91 90000 11111',
+        },
+        incharge: {
+          userId: createdInchargeId,
+          email: updatedInchargeEmail,
         },
       },
     });
@@ -228,7 +239,22 @@ describe('Sprint 23: Fleet Lifecycle, Dual-Crew Onboarding & Bus CRUD API', () =
     assert.equal(body.bus.status, BusStatus.MAINTENANCE);
     assert.equal(body.bus.currentRouteId, routeId2);
     assert.equal(body.bus.currentRoute.routeNumber, `R-S23B-${suffix}`);
+    assert.equal(body.bus.driver.email, updatedDriverEmail);
     assert.equal(body.bus.driver.phoneNumber, '+91 90000 11111');
+    assert.equal(body.bus.incharge.email, updatedInchargeEmail);
+
+    const collisionRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/buses/${createdBusId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        driver: {
+          userId: createdDriverId,
+          email: updatedInchargeEmail,
+        },
+      },
+    });
+    assert.equal(collisionRes.statusCode, 409);
 
     if (redis.status === 'ready') {
       const progress = await redis.hgetall(`bus:${createdBusId}:progress`);
