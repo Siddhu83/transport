@@ -170,6 +170,27 @@ async function syncCrewAssignment(
       );
     }
 
+    const normalizedEmail = input.email?.trim().toLowerCase();
+    let emailUpdate: string | undefined;
+    if (normalizedEmail && normalizedEmail !== existing.email.toLowerCase()) {
+      const existingByEmail = await tx.user.findUnique({ where: { email: normalizedEmail } });
+      if (existingByEmail && existingByEmail.id !== existing.id) {
+        if (existingByEmail.role !== role) {
+          throw new BusServiceError(
+            409,
+            'Conflict',
+            `Email '${normalizedEmail}' is already registered under role '${existingByEmail.role}'`
+          );
+        }
+        throw new BusServiceError(
+          409,
+          'Conflict',
+          `Email '${normalizedEmail}' is already assigned to another ${roleLabel} account (${existingByEmail.name}). Unlink first to switch accounts.`
+        );
+      }
+      emailUpdate = normalizedEmail;
+    }
+
     await detachPreviousIfChanged(existing.id);
     await clearOtherBusLink(existing.id);
 
@@ -179,6 +200,7 @@ async function syncCrewAssignment(
       data: {
         assignedBusId: busId,
         assignedRouteId: routeId,
+        ...(emailUpdate ? { email: emailUpdate } : {}),
         ...(input.name ? { name: input.name } : {}),
         ...(input.phoneNumber !== undefined ? { phoneNumber: input.phoneNumber } : {}),
         ...(passwordHash ? { passwordHash } : {}),
