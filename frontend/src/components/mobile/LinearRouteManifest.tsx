@@ -261,7 +261,7 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
                 etaLabel = 'AT STOP';
               } else if (row.etaSeconds !== undefined && row.etaSeconds > 0) {
                 const mins = Math.max(1, Math.round(row.etaSeconds / 60));
-                etaLabel = `In ${mins}m (${row.distanceMeters || 450}m)`;
+                etaLabel = `In ${mins}m (${row.distanceMeters ?? 0}m)`;
               } else {
                 etaLabel = 'Approaching';
               }
