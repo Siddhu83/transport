@@ -1,5 +1,12 @@
 import React from 'react';
-import { Bus, Radio } from 'lucide-react';
+import { ThinkingOrb } from 'thinking-orbs';
+
+function getOrbTheme(): 'dark' | 'light' {
+  if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light') {
+    return 'light';
+  }
+  return 'dark';
+}
 
 interface PageLoaderProps {
   label?: string;
@@ -7,11 +14,11 @@ interface PageLoaderProps {
 }
 
 /**
- * Full-screen React.Suspense route fallback loader matching the Obsidian transit design.
+ * Full-screen React.Suspense route fallback loader using the ThinkingOrb indicator.
  */
 export const PageLoader: React.FC<PageLoaderProps> = ({
-  label = 'Loading Transit Module...',
-  sublabel = 'Synchronizing WebGL & Telemetry Services',
+  label = 'Loading ANITS Transit...',
+  sublabel = 'Synchronizing live map and telemetry services',
 }) => {
   return (
     <div
@@ -19,20 +26,19 @@ export const PageLoader: React.FC<PageLoaderProps> = ({
       role="status"
       aria-live="polite"
     >
-      <div className="glass-panel rounded-3xl p-8 border border-theme-border shadow-2xl flex flex-col items-center gap-4 max-w-xs w-full text-center">
-        <div className="relative flex items-center justify-center w-16 h-16">
-          <span className="absolute inset-0 rounded-full border-2 border-amber-500/30 animate-ping" />
-          <span className="absolute inset-1 rounded-full border-2 border-t-amber-500 border-r-transparent border-b-blue-500/40 border-l-transparent animate-spin" />
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 dark:text-amber-400">
-            <Bus className="w-5 h-5" />
-          </div>
-        </div>
+      <div className="glass-panel rounded-3xl p-8 border border-theme-border shadow-2xl flex flex-col items-center gap-3.5 max-w-xs w-full text-center">
+        <ThinkingOrb
+          state="solving"
+          size={64}
+          theme={getOrbTheme()}
+          color="#f59e0b"
+        />
 
         <div className="space-y-1">
-          <p className="text-xs font-extrabold tracking-wider uppercase text-theme-main">
+          <p className="text-xs font-semibold text-theme-main">
             {label}
           </p>
-          <p className="text-[11px] font-mono text-theme-muted">{sublabel}</p>
+          <p className="text-[11px] text-theme-muted">{sublabel}</p>
         </div>
       </div>
     </div>
@@ -44,26 +50,27 @@ interface MapCanvasLoaderProps {
 }
 
 /**
- * Translucent radar overlay displayed inside MapLibre containers prior to tile & style readiness.
+ * Translucent ThinkingOrb overlay displayed inside MapLibre containers prior to tile & style readiness.
  */
 export const MapCanvasLoader: React.FC<MapCanvasLoaderProps> = ({
-  label = 'Initializing Vector Map Canvas...',
+  label = 'Initializing vector map...',
 }) => {
   return (
     <div
-      className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#090d14]/90 backdrop-blur-sm text-slate-200 pointer-events-none select-none"
+      className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#090d14]/88 backdrop-blur-md text-slate-200 pointer-events-none select-none"
       role="status"
       aria-live="polite"
     >
-      <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-2xl">
-        <div className="relative flex items-center justify-center w-12 h-12">
-          <span className="absolute inset-0 rounded-full border-2 border-blue-500/30 animate-ping" />
-          <span className="absolute inset-1 rounded-full border-2 border-t-blue-400 border-r-transparent border-b-amber-400/50 border-l-transparent animate-spin" />
-          <Radio className="w-5 h-5 text-blue-400" />
-        </div>
-        <p className="text-xs font-bold tracking-wider uppercase text-slate-100">{label}</p>
-        <span className="text-[10px] font-mono text-slate-400">
-          Connecting Telemetry Layer...
+      <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-2xl bg-[#101622]/95 border border-slate-800 shadow-2xl text-center">
+        <ThinkingOrb
+          state="solving"
+          size={64}
+          theme="dark"
+          color="#f59e0b"
+        />
+        <p className="text-xs font-semibold text-slate-100 mt-0.5">{label}</p>
+        <span className="text-[11px] text-slate-400">
+          Connecting live telemetry layer...
         </span>
       </div>
     </div>
