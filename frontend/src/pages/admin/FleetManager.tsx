@@ -85,7 +85,10 @@ export const FleetManager: React.FC = () => {
 
       if (routesRes.ok) {
         const routesJson = await routesRes.json();
-        setRoutes(routesJson.routes || []);
+        const routeList = Array.isArray(routesJson)
+          ? routesJson
+          : routesJson?.data ?? routesJson?.routes ?? [];
+        setRoutes(Array.isArray(routeList) ? routeList : []);
       }
     } catch (err: unknown) {
       setErrorBanner(err instanceof Error ? err.message : 'Unable to fetch fleet records');
