@@ -16,6 +16,7 @@ export const ENDPOINTS = {
   TELEMETRY_BATCH_DRAIN: `${API_BASE_URL}/telemetry/batch-drain`,
   ROUTE_MANIFEST: (id: string) => `${API_BASE_URL}/routes/${id}/manifest`,
   ROUTES_LIST: `${API_BASE_URL}/routes`,
+  ROUTES_STOPS: `${API_BASE_URL}/routes/stops`,
   ROUTES_STUDIO: `${API_BASE_URL}/routes/studio`,
   ROUTES_IMPORT_FILE: `${API_BASE_URL}/routes/import-file`,
   BUSES_LIST: `${API_BASE_URL}/buses`,
