@@ -248,7 +248,7 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
       setLicensePlate(bus.licensePlate);
       setCapacity(String(bus.capacity));
       setStatus(bus.status);
-      setCurrentRouteId(bus.currentRouteId || '');
+      setCurrentRouteId(bus.currentRouteId || bus.currentRoute?.id || '');
       setDriver({
         name: bus.driver?.name || '',
         email: bus.driver?.email || '',
@@ -281,6 +281,10 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
     const anyFilled = Boolean(draft.name.trim() || draft.email.trim() || draft.phoneNumber.trim() || draft.password);
     if (!anyFilled) return null;
 
+    if (draft.phoneNumber.trim() && draft.phoneNumber.trim().length < 5) {
+      return `${label} phone number must be at least 5 characters.`;
+    }
+
     if (!existingId) {
       if (!draft.email.trim()) return `${label} login email is required when assigning a new ${label.toLowerCase()}.`;
       if (!draft.name.trim() || draft.name.trim().length < 2) {
@@ -289,8 +293,13 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
       if (draft.password.length < 6) {
         return `${label} initial password (min 6 chars) is required.`;
       }
-    } else if (draft.password && draft.password.length < 6) {
-      return `${label} replacement password must be at least 6 characters.`;
+    } else {
+      if (!draft.email.trim()) {
+        return `${label} login email cannot be blank (click Unlink to remove).`;
+      }
+      if (draft.password && draft.password.length < 6) {
+        return `${label} replacement password must be at least 6 characters.`;
+      }
     }
     return null;
   };
@@ -450,7 +459,9 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
 
             <div className="text-xs">
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-medium text-slate-400">Assigned corridor</label>
+                <label htmlFor="bus-corridor-select" className="text-[11px] font-medium text-slate-400">
+                  Assigned corridor
+                </label>
                 <button
                   type="button"
                   onClick={onOpenRouteStudio}
@@ -461,12 +472,16 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
                 </button>
               </div>
               <select
+                id="bus-corridor-select"
                 value={currentRouteId}
                 onChange={(e) => setCurrentRouteId(e.target.value)}
                 className="w-full h-9 px-2.5 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 text-xs focus:outline-none focus:border-blue-500 transition-colors duration-150"
               >
                 <option value="">Unassigned (no corridor)</option>
-                {routes.map((r) => (
+                {(bus?.currentRoute && !routes.some((r) => r.id === bus.currentRoute!.id)
+                  ? [bus.currentRoute, ...routes]
+                  : routes
+                ).map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.routeNumber} · {r.name}
                   </option>
