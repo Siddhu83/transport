@@ -7,6 +7,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { telemetryRoutes } from './modules/telemetry/telemetry.routes.js';
 import { sosRoutes } from './modules/sos/sos.routes.js';
 import { routeManagementRoutes } from './modules/routes/routes.routes.js';
+import { busesRoutes } from './modules/buses/buses.routes.js';
 import { sseHub } from './modules/telemetry/sseHub.js';
 
 export function buildApp() {
@@ -41,6 +42,7 @@ export function buildApp() {
   app.register(telemetryRoutes, { prefix: '/api/v1/telemetry' });
   app.register(sosRoutes, { prefix: '/api/v1/sos' });
   app.register(routeManagementRoutes, { prefix: '/api/v1/routes' });
+  app.register(busesRoutes, { prefix: '/api/v1/buses' });
 
   // Lifecycle Hook: Cleanup background telemetry broadcasters on server close
   app.addHook('onClose', async () => {
