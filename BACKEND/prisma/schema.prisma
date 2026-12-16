@@ -65,19 +65,23 @@ model User {
   email            String   @unique
   passwordHash     String
   name             String
+  phoneNumber      String?
   role             Role     @default(STUDENT)
-  assignedBusId    String?  @unique
+  assignedBusId    String?
   assignedRouteId  String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  assignedBus      Bus?     @relation("DriverVehicle", fields: [assignedBusId], references: [id])
+  assignedBus      Bus?     @relation("BusAssignedCrew", fields: [assignedBusId], references: [id], onDelete: SetNull)
+  primaryDriverOf  Bus?     @relation("BusPrimaryDriver")
+  inchargeOf       Bus?     @relation("BusIncharge")
   assignedRoute    Route?   @relation("StudentRoute", fields: [assignedRouteId], references: [id])
   shifts           Shift[]
   sosIncidents     SosIncident[] @relation("ReportedIncidents")
 
   @@index([email])
   @@index([role])
+  @@index([assignedBusId])
 }
 
 model Bus {
@@ -87,11 +91,14 @@ model Bus {
   capacity         Int       @default(50)
   status           BusStatus @default(ACTIVE)
   driverId         String?   @unique
+  inchargeId       String?   @unique
   currentRouteId   String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  driver           User?     @relation("DriverVehicle")
+  driver           User?     @relation("BusPrimaryDriver", fields: [driverId], references: [id], onDelete: SetNull)
+  incharge         User?     @relation("BusIncharge", fields: [inchargeId], references: [id], onDelete: SetNull)
+  assignedCrew     User[]    @relation("BusAssignedCrew")
   currentRoute     Route?    @relation("ActiveRouteBuses", fields: [currentRouteId], references: [id])
   shifts           Shift[]
   sosIncidents     SosIncident[] @relation("DisabledBusIncidents")
