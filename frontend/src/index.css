@@ -76,6 +76,45 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Quiet theme-matched scrollbars (prevents bright OS white bars on dark panels) */
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.24);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.45);
+  }
+
+  [data-theme="light"] *::-webkit-scrollbar-thumb {
+    background-color: rgba(15, 23, 42, 0.18);
+  }
+
+  [data-theme="light"] *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(15, 23, 42, 0.35);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+    }
+
+    [data-theme="light"] * {
+      scrollbar-color: rgba(15, 23, 42, 0.22) transparent;
+    }
+  }
 }
 
 /* Safe Area & Fullscreen Camera Notch Inset System */
