@@ -13,10 +13,10 @@ This document details the master engineering roadmap for developing, testing, an
 - **Phase 6 (Sprints 16–17) — ✅ Completed:** Shift Continuity & Ephemeral QR Delegation Engine
 - **Phase 7 (Sprint 18) — ✅ Completed:** Spatial Safety & Off-Route Detour Detection Engine
 - **Phase 8 (Sprints 19–21) — ✅ Completed:** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
-- **Phase 9 (Sprint 22) — ✅ Completed:** Frontend UX Polish, 404 Resilience, Skeletons, Unified Typography & SEO/PWA Discoverability
-- **Phase 10 (Sprints 23–24) — 📋 Planned:** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning
-- **Phase 11 (Sprints 25–26) — 🚧 In Progress (App code & CI complete; hardware endurance test next):** Native Android Capacitor APK Wrapper, Cloud CI Signed Release Pipeline, Runtime URL Switcher, Doze-Proof Foreground Service & Mobile Polish
-- **Phase 12 (Sprints 27–28) — 🚧 In Progress (`healthz`/`readyz` done; hardening & cloud deploy planned):** Infrastructure Hardening, Free-Tier Cloud Deployment, Stress Testing & Production Rollout
+- **Phase 9 (Sprint 22+) — ✅ Completed:** Frontend UX Polish, 404 Resilience, Skeletons, Directional Arrow Markers & Dual-Theme Fleet Palette (`busMarker.ts`), Unified Poppins `unslop` UI Pass (`RideStatusSheet`, `AdminLogin`, `ControlTower`, `RouteStudio`) & SOS Alert/Cache Reliability Fixes
+- **Phase 10 (Sprints 23–24) — 📋 Planned:** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`BACKEND/src/modules/buses`, `FleetManager.tsx`, `RouteStudio` dynamic bus sync)
+- **Phase 11 (Sprints 25–26) — 🚧 In Progress (App code & CI complete; hardware endurance test & release signing next):** Native Android Capacitor APK Wrapper, Cloud CI Signed Release Pipeline, Runtime URL Switcher, Doze-Proof Foreground Service (`TrackingService.java`), Startup GPS Readiness Check & Server Clock Auto-Calibration
+- **Phase 12 (Sprints 27–28) — 🚧 In Progress (`/healthz`/`readyz` done; hardening & cloud deploy planned):** Infrastructure Hardening, Free-Tier Cloud Deployment, Stress Testing & Production Rollout
 
 ---
 
@@ -32,9 +32,9 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 6: Shift Continuity & QR Delegation** | Sprints 16–17 | ✅ Done | Delegated QR Session & Relief Driver Portal | Zero-PII 4-Hour Shift Delegation & Real-Time Telemetry Audit |
 | **Phase 7: Spatial Safety & Detour Engine** | Sprint 18 | ✅ Done | Spatial Detour Tracking & Warning Engine | Zero-DB Orthogonal Divergence Detection ($>300\text{m}$) & Live Detour Broadcasts |
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | ✅ Done | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
-| **Phase 9: UX Polish & SEO Discoverability** | Sprint 22 | ✅ Done | 404 Page, Skeleton Loaders, Poppins & SEO/PWA | Zero-Layout Shift UX, Aesthetic 404 Fallback & Rich Social SEO |
+| **Phase 9: UX Polish, Arrows & UI Craft** | Sprint 22+ | ✅ Done | 404 Page, Skeletons, Directional Arrows, `unslop` UI & SOS Hardening | Zero-Layout Shift UX, Rotated Colored Bus Arrows, Refined Sheets/HUD & Clean SOS State |
 | **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | 📋 Planned | Schema Dual Crew, `/api/v1/buses` & Admin Fleet UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
-| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Phases 11A–11C Implemented; Physical Device Test Next | Debug & Signed-Release CI, `TrackingService.java`, Haptics/Network/StatusBar/AppLinks Done |
+| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Phases 11A–11C & Field GPS/Clock Fixes Implemented; Hardware Test Next | `TrackingService.java`, `GpsReadinessBanner`, Server Clock Calibration & Signed CI APK |
 | **Phase 12: Hardening & Production** | Sprints 27–28 | 🚧 In Progress | `/healthz` + `/readyz` Done; Cloud Deploy & Load Test Planned | Free-Tier Cloud Deployment, Circuit Breakers & 100-Bus Rollout |
 
 ---
@@ -442,11 +442,12 @@ This document details the master engineering roadmap for developing, testing, an
 - [x] **Native Capacitor Plugin & Manifest (`DriverTelemetryPlugin.java`, `MainActivity.java`, `AndroidManifest.xml`):** Exposed `startService`, `stopService`, `updateState`, `flushNow`, `getStatus`, `checkBatteryOptimization`, and real `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` Doze bypass; CI builds verified APK (`3a57f17`) with `play-services-location` and `okhttp` on Node 24-ready GitHub Actions (`checkout@v6`, `setup-node@v5`, `setup-java@v5`, `upload-artifact@v7`).
 - [x] **Dual-Mode TypeScript Switch (`nativeBridge.ts`, `batteryOptimization.ts`, `trackingDaemon.ts`, `App.tsx`):** Automatically delegates telemetry & battery checks to `DriverTelemetry` on Android APKs while preserving Web Worker + PWA execution on mobile browsers.
 
-#### ✅ Completed (Phase 11C — Mobile Reliability, Native UX Polish & Signed Release Pipeline)
+#### ✅ Completed (Phase 11C & Field Reliability — Mobile UX Polish, Clock Sync & GPS Readiness)
 - [x] **Connectivity Recovery & Native Keep-Awake (`trackingDaemon.ts`, `DriverTelemetryPlugin.java`, `nativeBridge.ts`):** Added `@capacitor/network` (`networkStatusChange`) to detect cellular/Wi-Fi drops and trigger immediate offline buffer drain, plus native `FLAG_KEEP_SCREEN_ON` (`DriverTelemetry.setKeepAwake`) during active duty shifts.
 - [x] **Haptic Feedback & Dark Status Bar (`haptics.ts`, `App.tsx`):** Integrated `@capacitor/haptics` (with `navigator.vibrate` browser fallback) across passenger counters, shift start/stop, SOS hold completion, and SOS submission, alongside `@capacitor/status-bar` dark `#0a0e14` styling.
 - [x] **Android App Links & Custom Scheme (`assetlinks.json`, `vercel.json`, `AndroidManifest.xml`):** Added `anitsdriver://delegate` custom URI deep linking and `public/.well-known/assetlinks.json` (excluded from Vercel SPA rewrites) for handover links.
 - [x] **Signed Release `.apk` & `.aab` Pipeline (`.github/workflows/build-driver-apk.yml`):** Added ProGuard keep rules (`-keep class com.transitsystem.driver.** { *; }`), `version_code`/`version_name` dispatch inputs, and conditional `assembleRelease` / `bundleRelease` signing when `ANDROID_KEYSTORE_*` repository secrets are set.
+- [x] **Field-Test Clock Drift, GPS Readiness & Mobile Cleanup:** Added `/healthz` `serverTimestamp` + `X-Server-Time` auto-calibration on 400 drift (`trackingDaemon.ts`), Uber/Rapido-style startup location & GPS readiness flow (`GpsReadinessBanner.tsx`, `DriverTelemetryPlugin.java`), 100m indoor/A-GPS accuracy threshold, and removed legacy browser fullscreen toggles in favor of native safe-area sizing.
 
 #### 📋 Remaining Hardware Validation
 - [ ] **Real-Device Lock-Screen Endurance & Signing Keys:** Run a 10+ minute screen-locked Doze Mode + Airplane Mode drain test on a physical Android phone, and add `ANDROID_KEYSTORE_*` GitHub secrets + release SHA-256 fingerprint in `assetlinks.json` when ready for Play Store / fleet release distribution.
@@ -614,5 +615,5 @@ Before declaring any sprint milestone complete, engineering teams must verify co
 - [x] **Zero HTML DOM Markers:** All map canvas vehicle updates render via MapLibre GL JS WebGL Symbol Layers (`map.getSource('buses').setData()`).
 - [x] **Fastify Event Loop Protection:** All SOS notification side-effects (APNS, FCM, Twilio SMS) run asynchronously inside BullMQ workers.
 - [ ] **Connection Pool Isolation:** Prisma database connections pass through Supavisor port `6543` with `connection_limit=10` (target for production cloud deployment).
-- [ ] **Mobile Background Survival:** Driver tracking daemon runs as an Android 14+ Foreground Service (`location` type) with native Kotlin `TrackingService` & real battery exemption (Phase 11B/Sprint 25–26 planned).
+- [x] **Mobile Background Survival (Code Complete; Field Endurance Pending):** Driver tracking daemon runs as an Android 14+ Foreground Service (`location` type) via native Java `TrackingService.java`, `DriverTelemetryPlugin.java`, and `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` Doze exemption (physical 10+ minute lock-screen field endurance verification remaining).
 - [x] **Tabular Figures for Telemetry Metrics:** Numerical UI text uses unified Poppins styling with `tabular-nums` to prevent layout shifts.
