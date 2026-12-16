@@ -25,11 +25,22 @@ import { FleetBusRecord } from '../../types/fleet';
 
 interface StudioStop {
   id: string;
+  stopId?: string;
   name: string;
   code?: string;
   latitude: number;
   longitude: number;
   geofenceRadiusMeters: number;
+}
+
+interface SavedStopRecord {
+  id: string;
+  name: string;
+  code: string;
+  latitude: number;
+  longitude: number;
+  geofenceRadiusMeters: number;
+  sharedRoutesCount: number;
 }
 
 interface GeocodingResult {
@@ -55,6 +66,23 @@ export const RouteStudio: React.FC = () => {
   const [assignedBusId, setAssignedBusId] = useState<string>('');
   const [availableBuses, setAvailableBuses] = useState<FleetBusRecord[]>([]);
   const [loadingBuses, setLoadingBuses] = useState<boolean>(true);
+  const [savedStops, setSavedStops] = useState<SavedStopRecord[]>([]);
+
+  const loadSavedStops = useCallback(async () => {
+    try {
+      const res = await fetch(ENDPOINTS.ROUTES_STOPS, {
+        headers: AuthService.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const body = await res.json();
+        setSavedStops(Array.isArray(body?.data) ? body.data : []);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    loadSavedStops();
+  }, [loadSavedStops]);
 
   useEffect(() => {
     let active = true;
@@ -170,6 +198,51 @@ export const RouteStudio: React.FC = () => {
         },
       });
 
+      // 1.5 Reusable Saved Stops Layer (Emerald pins clickable to reuse existing stops)
+      map.addSource('saved-stops-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'saved-stops-circle',
+        type: 'circle',
+        source: 'saved-stops-source',
+        paint: {
+          'circle-radius': 6,
+          'circle-color': '#10b981',
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#090d14',
+          'circle-opacity': 0.9,
+        },
+      });
+
+      map.addLayer({
+        id: 'saved-stops-label',
+        type: 'symbol',
+        source: 'saved-stops-source',
+        minzoom: 12,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 10,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+          'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
+        },
+        paint: {
+          'text-color': '#6ee7b7',
+          'text-halo-color': '#090d14',
+          'text-halo-width': 1,
+        },
+      });
+
+      map.on('mouseenter', 'saved-stops-circle', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'saved-stops-circle', () => {
+        map.getCanvas().style.cursor = '';
+      });
+
       // 2. Stops Geofence Layer
       map.addSource('stops-geofence', {
         type: 'geojson',
@@ -219,8 +292,32 @@ export const RouteStudio: React.FC = () => {
       setMapLoaded(true);
     });
 
-    // Interactive Map Click Handler to add Stops in Studio Mode
+    // Interactive Map Click Handler: reuse existing saved stop pin if clicked, otherwise place new stop
     map.on('click', (e) => {
+      const hitSaved = map.queryRenderedFeatures(e.point, { layers: ['saved-stops-circle'] });
+      if (hitSaved.length > 0) {
+        const props = hitSaved[0]!.properties as Record<string, unknown>;
+        const existingStopId = typeof props?.id === 'string' ? props.id : undefined;
+        if (existingStopId) {
+          setStops((prev) => {
+            if (prev.some((s) => s.stopId === existingStopId)) return prev;
+            return [
+              ...prev,
+              {
+                id: `stop-${Date.now().toString(36)}`,
+                stopId: existingStopId,
+                code: typeof props.code === 'string' ? props.code : undefined,
+                name: typeof props.name === 'string' ? props.name : `Stop ${prev.length + 1}`,
+                latitude: Number(props.latitude),
+                longitude: Number(props.longitude),
+                geofenceRadiusMeters: Number(props.geofenceRadiusMeters) || 50,
+              },
+            ];
+          });
+          return;
+        }
+      }
+
       const { lng, lat } = e.lngLat;
       setStops((prev) => [
         ...prev,
@@ -243,6 +340,29 @@ export const RouteStudio: React.FC = () => {
   // Sync Road Polyline & Stop Layers to Map Canvas
   const updateMapLayers = useCallback(() => {
     if (!mapRef.current || !mapLoaded) return;
+
+    // Update Saved Stops catalog pins (filter out stops already active in current corridor)
+    const savedSource = mapRef.current.getSource('saved-stops-source') as maplibregl.GeoJSONSource | undefined;
+    if (savedSource) {
+      const activeStopIds = new Set(stops.map((s) => s.stopId).filter(Boolean));
+      savedSource.setData({
+        type: 'FeatureCollection',
+        features: savedStops
+          .filter((s) => !activeStopIds.has(s.id))
+          .map((s) => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] },
+            properties: {
+              id: s.id,
+              name: s.name,
+              code: s.code,
+              latitude: s.latitude,
+              longitude: s.longitude,
+              geofenceRadiusMeters: s.geofenceRadiusMeters,
+            },
+          })),
+      });
+    }
 
     // Update Stops
     const stopsSource = mapRef.current.getSource('stops-geofence') as maplibregl.GeoJSONSource;
@@ -285,7 +405,7 @@ export const RouteStudio: React.FC = () => {
         routeSource.setData({ type: 'FeatureCollection', features: [] });
       }
     }
-  }, [stops, polylineCoords, mapLoaded]);
+  }, [stops, savedStops, polylineCoords, mapLoaded]);
 
   useEffect(() => {
     updateMapLayers();
@@ -326,6 +446,47 @@ export const RouteStudio: React.FC = () => {
       isMounted = false;
     };
   }, [stops, mode]);
+
+  // Matching existing physical stops prioritized in search box
+  const matchingSavedStops = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const activeStopIds = new Set(stops.map((s) => s.stopId).filter(Boolean));
+    return savedStops
+      .filter(
+        (s) =>
+          !activeStopIds.has(s.id) &&
+          (s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
+      )
+      .slice(0, 4);
+  }, [searchQuery, savedStops, stops]);
+
+  const handleSelectSavedStop = (saved: SavedStopRecord) => {
+    if (mapRef.current) {
+      mapRef.current.flyTo({
+        center: [saved.longitude, saved.latitude],
+        zoom: 15,
+        essential: true,
+      });
+    }
+    setStops((prev) => {
+      if (prev.some((s) => s.stopId === saved.id)) return prev;
+      return [
+        ...prev,
+        {
+          id: `stop-${Date.now().toString(36)}`,
+          stopId: saved.id,
+          code: saved.code,
+          name: saved.name,
+          latitude: saved.latitude,
+          longitude: saved.longitude,
+          geofenceRadiusMeters: saved.geofenceRadiusMeters || 50,
+        },
+      ];
+    });
+    setSearchResults([]);
+    setSearchQuery('');
+  };
 
   // Landmark Search via Nominatim
   const handleSearchLandmark = async () => {
@@ -583,6 +744,8 @@ export const RouteStudio: React.FC = () => {
             name: routeName.trim(),
             busId: assignedBusId || undefined,
             stops: stops.map((s) => ({
+              ...(s.stopId ? { stopId: s.stopId } : {}),
+              ...(s.code ? { code: s.code } : {}),
               name: s.name,
               latitude: s.latitude,
               longitude: s.longitude,
@@ -604,6 +767,7 @@ export const RouteStudio: React.FC = () => {
 
       if (res.ok) {
         await res.json();
+        await loadSavedStops();
         setStatusNotice({
           type: 'success',
           message: `Corridor '${routeNumber}' successfully published! Active vehicles and student apps synchronized.`,
@@ -754,8 +918,24 @@ export const RouteStudio: React.FC = () => {
               </button>
             </div>
 
-            {searchResults.length > 0 && (
-              <div className="p-1 rounded-lg bg-[#090d14] border border-slate-800 space-y-1 max-h-40 overflow-y-auto">
+            {(matchingSavedStops.length > 0 || searchResults.length > 0) && (
+              <div className="p-1 rounded-lg bg-[#090d14] border border-slate-800 space-y-1 max-h-48 overflow-y-auto">
+                {matchingSavedStops.map((s) => (
+                  <button
+                    type="button"
+                    key={s.id}
+                    onClick={() => handleSelectSavedStop(s)}
+                    className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[#161e2e] text-[11px] text-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="truncate font-medium">{s.name}</span>
+                    </span>
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-400 border border-emerald-500/25 shrink-0">
+                      Saved{s.sharedRoutesCount > 0 ? ` · ${s.sharedRoutesCount}` : ''}
+                    </span>
+                  </button>
+                ))}
                 {searchResults.map((r, i) => (
                   <button
                     type="button"
@@ -771,7 +951,7 @@ export const RouteStudio: React.FC = () => {
             )}
 
             <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>Click anywhere on the map to place a stop.</span>
+              <span>Click the map or tap a green saved pin to reuse a stop.</span>
               {isRouting && <span className="text-blue-400 font-medium">Routing...</span>}
             </div>
           </div>
@@ -834,8 +1014,15 @@ export const RouteStudio: React.FC = () => {
                     onChange={(e) => updateStopName(stop.id, e.target.value)}
                     className="w-full bg-transparent text-xs font-medium text-slate-100 focus:outline-none focus:border-b focus:border-blue-500 truncate"
                   />
-                  <div className="text-[11px] text-slate-500 tabular-nums">
-                    {stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 tabular-nums">
+                    <span>
+                      {stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}
+                    </span>
+                    {stop.stopId && (
+                      <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-emerald-500/12 text-emerald-400 border border-emerald-500/25">
+                        Shared
+                      </span>
+                    )}
                   </div>
                 </div>
 
