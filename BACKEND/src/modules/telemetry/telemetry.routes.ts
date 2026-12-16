@@ -129,7 +129,7 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         : (request.user.name || 'Fleet Captain');
       const driverPhone = isDelegated
         ? (request.user.delegatePhone || '')
-        : (request.user.phone || '+91 98480 00000');
+        : (request.user.phone || request.user.phoneNumber || '+91 98480 00000');
 
       const result = await processTelemetryPing(ping, {
         driverName,
@@ -264,7 +264,7 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         : (request.user.name || 'Fleet Captain');
       const driverPhone = isDelegated
         ? (request.user.delegatePhone || '')
-        : (request.user.phone || '+91 98480 00000');
+        : (request.user.phone || request.user.phoneNumber || '+91 98480 00000');
 
       const result = await processTelemetryPing(formattedPing, {
         driverName,
