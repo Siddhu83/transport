@@ -242,50 +242,52 @@ export const FleetManager: React.FC = () => {
       </header>
 
       {/* Single-Row Search & Inline Count Filter Bar */}
-      <div className="px-5 py-3 bg-[#0d121c] border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search bus, plate, corridor, or crew..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#090d14] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
-          />
-        </div>
+      <div className="bg-[#0d121c] border-b border-slate-800 shrink-0">
+        <div className="max-w-7xl w-full mx-auto px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search bus, plate, corridor, or crew..."
+              className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#090d14] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
+            />
+          </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {filterTabs.map((tab) => {
-            const active = statusFilter === tab.key;
-            const isSosAlert = tab.key === 'EMERGENCY' && tab.count > 0 && !active;
-            return (
-              <button
-                type="button"
-                key={tab.key}
-                onClick={() => setStatusFilter(tab.key)}
-                className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
-                  active
-                    ? 'bg-blue-600 border-blue-500 text-white'
-                    : isSosAlert
-                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/15'
-                    : 'bg-[#101622] border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums leading-none ${
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {filterTabs.map((tab) => {
+              const active = statusFilter === tab.key;
+              const isSosAlert = tab.key === 'EMERGENCY' && tab.count > 0 && !active;
+              return (
+                <button
+                  type="button"
+                  key={tab.key}
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                     active
-                      ? 'bg-blue-500/50 text-white'
+                      ? 'bg-blue-600 border-blue-500 text-white'
                       : isSosAlert
-                      ? 'bg-rose-500/20 text-rose-300'
-                      : 'bg-[#161e2e] text-slate-300'
+                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/15'
+                      : 'bg-[#101622] border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700'
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums leading-none ${
+                      active
+                        ? 'bg-blue-500/50 text-white'
+                        : isSosAlert
+                        ? 'bg-rose-500/20 text-rose-300'
+                        : 'bg-[#161e2e] text-slate-300'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
