@@ -146,21 +146,38 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
   // Derive realistic operational metrics
   const busNumber = vehicle.plateNumber || `BUS-${vehicle.busId.slice(0, 4).toUpperCase()}`;
   const routeName = vehicle.routeName || manifest?.name || 'Sector 1 Express Corridor';
-  const speed = vehicle.speed || 34;
-  const heading = vehicle.heading || 75;
+  const speed = Math.max(0, Math.round(vehicle.speed ?? 0));
+  const heading = vehicle.heading ?? 0;
   const capacity = vehicle.capacity || 55;
-  const passengerCount = vehicle.passengerCount ?? 38;
+  const passengerCount = vehicle.passengerCount ?? 0;
   const seatsLeft = Math.max(0, capacity - passengerCount);
   const occupancyPct = Math.round((passengerCount / capacity) * 100);
 
-  // Dynamic ETA estimation synced with live geofence engine (sub-minute accurate)
+  // Dynamic ETA estimation synced with live geofence engine (handles AT_STOP / 0s / sub-minute)
   const currentStop = vehicle.progress?.window?.currentStop;
-  const etaMinutes = currentStop?.etaSeconds !== undefined && currentStop.etaSeconds > 0
-    ? Math.max(1, Math.round(currentStop.etaSeconds / 60))
+  const isAtStop = currentStop?.status === 'AT_STOP';
+  const isCompleted = currentStop?.status === 'DEPARTED';
+  const hasLiveEta = typeof currentStop?.etaSeconds === 'number';
+  const etaMinutes = hasLiveEta
+    ? Math.max(1, Math.round((currentStop!.etaSeconds as number) / 60))
     : (speed > 40 ? 5 : speed > 20 ? 8 : 12);
 
-  // Active Next Stop Name synced with live geofence engine
-  const nextStopName = currentStop?.name
+  const etaHeadline = isAtStop
+    ? 'At stop'
+    : isCompleted
+    ? 'Completed'
+    : hasLiveEta && (currentStop!.etaSeconds as number) < 60
+    ? '< 1 min'
+    : `${etaMinutes} min`;
+
+  const etaSubline = isAtStop
+    ? 'Arrived now'
+    : isCompleted
+    ? 'Route finished'
+    : 'to next stop';
+
+  // Active Stop Name synced with live geofence engine
+  const activeStopName = currentStop?.name
     || (manifest?.stops && manifest.stops.length > 0 ? manifest.stops[Math.min(1, manifest.stops.length - 1)]?.name : null)
     || 'Tagarapuvalasa Junction';
 
@@ -238,10 +255,16 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                     </>
                   ) : (
                     <>
-                      <div className="text-xl font-semibold tracking-tight text-amber-500 dark:text-amber-400 leading-none">
-                        {etaMinutes} min
+                      <div
+                        className={`text-xl font-semibold tracking-tight leading-none ${
+                          isAtStop || isCompleted
+                            ? 'text-emerald-500 dark:text-emerald-400'
+                            : 'text-amber-500 dark:text-amber-400'
+                        }`}
+                      >
+                        {etaHeadline}
                       </div>
-                      <div className="text-[11px] text-theme-muted mt-1">to next stop</div>
+                      <div className="text-[11px] text-theme-muted mt-1">{etaSubline}</div>
                     </>
                   )}
                 </div>
@@ -317,22 +340,30 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
               </div>
             )}
 
-            {/* Highlighted Next Stop Card */}
+            {/* Highlighted Stop Card */}
             <div className="rounded-xl bg-theme-card-subtle border border-theme-border px-3 py-2.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-7 h-7 rounded-lg bg-amber-500/12 border border-amber-500/20 flex items-center justify-center shrink-0">
                   <MapPin className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] text-theme-muted block leading-none">Next stop</span>
+                  <span className="text-[11px] text-theme-muted block leading-none">
+                    {isAtStop ? 'Current stop' : isCompleted ? 'Terminus' : 'Next stop'}
+                  </span>
                   <span className="text-xs font-semibold text-theme-main truncate block mt-1">
-                    {nextStopName}
+                    {activeStopName}
                   </span>
                 </div>
               </div>
               {!isEmergency && !isDetour && !isStale && (
-                <span className="text-xs font-semibold text-theme-main tabular-nums shrink-0 px-2 py-1 rounded-lg bg-theme-card border border-theme-border">
-                  {etaMinutes} min
+                <span
+                  className={`text-xs font-semibold tabular-nums shrink-0 px-2 py-1 rounded-lg border ${
+                    isAtStop || isCompleted
+                      ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
+                      : 'bg-theme-card text-theme-main border-theme-border'
+                  }`}
+                >
+                  {etaHeadline}
                 </span>
               )}
             </div>
