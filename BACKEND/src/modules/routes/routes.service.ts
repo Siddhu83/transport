@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../infrastructure/prisma.js';
 import { redis } from '../../infrastructure/redis.js';
 import { RouteManifest, ManifestStop } from './routes.schemas.js';
@@ -227,6 +228,7 @@ export async function fetchRoadPolyline(
 }
 
 export interface StopMetricInput {
+  stopId?: string;
   name: string;
   code?: string;
   latitude: number;
@@ -274,6 +276,7 @@ export function calculateStopMetrics(
     const estimatedMinutesFromStart = index === 0 ? 0 : Math.max(index * 2, travelMinutes + dwellMinutes);
 
     return {
+      stopId: stop.stopId,
       name: stop.name,
       code: stop.code,
       latitude: stop.latitude,
@@ -294,8 +297,145 @@ export interface IngestedRoutePayload {
   polylineCoordinates?: [number, number][];
 }
 
+export interface SavedStopSummary {
+  id: string;
+  name: string;
+  code: string;
+  latitude: number;
+  longitude: number;
+  geofenceRadiusMeters: number;
+  sharedRoutesCount: number;
+}
+
+const SPATIAL_STOP_MATCH_METERS = 80;
+const NAMED_STOP_MATCH_METERS = 150;
+
+function normalizeStopName(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function buildCanonicalStopCode(name: string, latitude: number, longitude: number, suffix?: string): string {
+  const slug =
+    name
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 14) || 'PIN';
+  const latTag = Math.abs(Math.round(latitude * 10000));
+  const lngTag = Math.abs(Math.round(longitude * 10000));
+  return suffix ? `STOP-${slug}-${latTag}-${lngTag}-${suffix}` : `STOP-${slug}-${latTag}-${lngTag}`;
+}
+
+export async function listSavedStops(search?: string): Promise<SavedStopSummary[]> {
+  const q = search?.trim();
+  const stops = await prisma.stop.findMany({
+    where: q
+      ? {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { code: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : undefined,
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      latitude: true,
+      longitude: true,
+      geofenceRadiusMeters: true,
+      _count: { select: { routeStops: true } },
+    },
+    orderBy: { name: 'asc' },
+  });
+
+  return stops.map((s) => ({
+    id: s.id,
+    name: s.name,
+    code: s.code,
+    latitude: s.latitude,
+    longitude: s.longitude,
+    geofenceRadiusMeters: s.geofenceRadiusMeters,
+    sharedRoutesCount: s._count.routeStops,
+  }));
+}
+
+async function resolveOrCreateStop(
+  tx: Prisma.TransactionClient,
+  stop: CalculatedStopMetric,
+  usedStopIdsInRoute: Set<string>
+) {
+  // 1. Reuse by explicit stopId (e.g., clicked existing Stop pin in Route Studio)
+  if (stop.stopId && !usedStopIdsInRoute.has(stop.stopId)) {
+    const existingById = await tx.stop.findUnique({ where: { id: stop.stopId } });
+    if (existingById) return existingById;
+  }
+
+  // 2. Reuse by explicit stop code when provided and not already bound on this route
+  const explicitCode = stop.code?.trim();
+  if (explicitCode) {
+    const existingByCode = await tx.stop.findUnique({ where: { code: explicitCode } });
+    if (existingByCode) {
+      if (!usedStopIdsInRoute.has(existingByCode.id)) {
+        return existingByCode;
+      }
+    }
+  }
+
+  // 3. Spatial deduplication against existing physical stops (~160m bounding box)
+  const latDelta = 0.0015;
+  const lngDelta = 0.0018;
+  const nearbyCandidates = await tx.stop.findMany({
+    where: {
+      latitude: { gte: stop.latitude - latDelta, lte: stop.latitude + latDelta },
+      longitude: { gte: stop.longitude - lngDelta, lte: stop.longitude + lngDelta },
+    },
+  });
+
+  const normalizedTarget = normalizeStopName(stop.name);
+  let bestMatch: (typeof nearbyCandidates)[number] | null = null;
+  let bestDistMeters = Infinity;
+
+  for (const cand of nearbyCandidates) {
+    if (usedStopIdsInRoute.has(cand.id)) continue;
+    const distMeters = haversineKm(stop.latitude, stop.longitude, cand.latitude, cand.longitude) * 1000;
+    const sameName = normalizedTarget.length > 0 && normalizeStopName(cand.name) === normalizedTarget;
+    const isMatch = distMeters <= SPATIAL_STOP_MATCH_METERS || (sameName && distMeters <= NAMED_STOP_MATCH_METERS);
+    if (isMatch && distMeters < bestDistMeters) {
+      bestDistMeters = distMeters;
+      bestMatch = cand;
+    }
+  }
+
+  if (bestMatch) {
+    return bestMatch;
+  }
+
+  // 4. Create new physical stop with a canonical, route-independent stop code
+  let candidateCode = explicitCode || buildCanonicalStopCode(stop.name, stop.latitude, stop.longitude);
+  let collision = await tx.stop.findUnique({ where: { code: candidateCode }, select: { id: true } });
+  let attempt = 2;
+  while (collision) {
+    candidateCode = buildCanonicalStopCode(stop.name, stop.latitude, stop.longitude, String(attempt));
+    collision = await tx.stop.findUnique({ where: { code: candidateCode }, select: { id: true } });
+    attempt++;
+  }
+
+  return tx.stop.create({
+    data: {
+      code: candidateCode,
+      name: stop.name,
+      latitude: stop.latitude,
+      longitude: stop.longitude,
+      geofenceRadiusMeters: stop.geofenceRadiusMeters,
+    },
+  });
+}
+
 /**
- * Ingests, validates, and persists a route and stop sequence to PostgreSQL & invalidates Redis cache
+ * Ingests, validates, and persists a route and stop sequence to PostgreSQL & invalidates Redis cache.
+ * Reuses nearby/shared Stop records to avoid duplicate Stop rows across overlapping routes.
  */
 export async function saveIngestedRoute(
   payload: IngestedRoutePayload
@@ -330,31 +470,21 @@ export async function saveIngestedRoute(
           },
         });
 
+    const previousLinks = existing
+      ? await tx.routeStop.findMany({
+          where: { routeId: routeRecord.id },
+          select: { stopId: true },
+        })
+      : [];
+
     await tx.routeStop.deleteMany({
       where: { routeId: routeRecord.id },
     });
 
+    const usedStopIdsInRoute = new Set<string>();
     for (const stop of calculatedStops) {
-      const stopCode = stop.code && stop.code.trim() !== ''
-        ? stop.code.trim()
-        : `STOP-${payload.routeNumber}-${stop.stopOrder}`;
-
-      const stopRecord = await tx.stop.upsert({
-        where: { code: stopCode },
-        update: {
-          name: stop.name,
-          latitude: stop.latitude,
-          longitude: stop.longitude,
-          geofenceRadiusMeters: stop.geofenceRadiusMeters,
-        },
-        create: {
-          code: stopCode,
-          name: stop.name,
-          latitude: stop.latitude,
-          longitude: stop.longitude,
-          geofenceRadiusMeters: stop.geofenceRadiusMeters,
-        },
-      });
+      const stopRecord = await resolveOrCreateStop(tx, stop, usedStopIdsInRoute);
+      usedStopIdsInRoute.add(stopRecord.id);
 
       await tx.routeStop.create({
         data: {
@@ -363,6 +493,19 @@ export async function saveIngestedRoute(
           stopOrder: stop.stopOrder,
           distanceFromOriginKm: stop.distanceFromOriginKm,
           estimatedMinutesFromStart: stop.estimatedMinutesFromStart,
+        },
+      });
+    }
+
+    // Prune any stops removed from this route that are no longer shared by any route
+    const orphanedCandidates = previousLinks
+      .map((l) => l.stopId)
+      .filter((stopId) => !usedStopIdsInRoute.has(stopId));
+    if (orphanedCandidates.length > 0) {
+      await tx.stop.deleteMany({
+        where: {
+          id: { in: orphanedCandidates },
+          routeStops: { none: {} },
         },
       });
     }

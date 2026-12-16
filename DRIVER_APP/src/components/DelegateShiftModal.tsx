@@ -34,6 +34,7 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [activeSession, setActiveSession] = useState<Record<string, string> | null>(null);
   const [isRevoking, setIsRevoking] = useState<boolean>(false);
+  const [confirmRevoke, setConfirmRevoke] = useState<boolean>(false);
 
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -182,9 +183,14 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, '_blank');
   };
 
-  // Handle Revoke
+  // Handle Revoke (inline 2-tap confirm, avoids WebView native confirm dialog)
   const handleRevoke = async () => {
-    if (!confirm('Are you sure you want to revoke this delegation session immediately?')) return;
+    if (!confirmRevoke) {
+      setConfirmRevoke(true);
+      window.setTimeout(() => setConfirmRevoke(false), 3500);
+      return;
+    }
+    setConfirmRevoke(false);
     setIsRevoking(true);
     try {
       await AuthService.revokeDelegation(token, activeSession?.jti);
@@ -256,10 +262,14 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
               <button
                 onClick={handleRevoke}
                 disabled={isRevoking}
-                className="w-full mt-3 py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] font-sans font-bold text-xs tracking-wider uppercase text-white transition-all shadow-lg shadow-rose-900/30 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[48px] mt-3 py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] font-sans font-semibold text-xs text-white transition-all shadow-lg shadow-rose-900/30 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
-                {isRevoking ? 'Revoking Access...' : 'Revoke Delegation & Take Back Bus'}
+                {isRevoking
+                  ? 'Revoking access...'
+                  : confirmRevoke
+                  ? 'Tap again to confirm revoke'
+                  : 'Revoke delegation & take back bus'}
               </button>
             </div>
           ) : ticket ? (
@@ -365,10 +375,10 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
                       key={hrs}
                       type="button"
                       onClick={() => setDurationHours(hrs)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[40px] py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                         durationHours === hrs
                           ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                          : 'bg-slate-800 text-slate-400 hover:bg-slate-750'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                       }`}
                     >
                       {hrs} hr{hrs > 1 ? 's' : ''}
@@ -393,10 +403,10 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
               <button
                 onClick={handleGenerateTicket}
                 disabled={isGenerating}
-                className="w-full mt-2 py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] font-sans font-bold text-xs tracking-wider uppercase text-white transition-all shadow-lg shadow-blue-900/30 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[48px] mt-2 py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] font-sans font-semibold text-xs text-white transition-all shadow-lg shadow-blue-900/30 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <QrCode className="w-4 h-4" />
-                {isGenerating ? 'Generating Secure QR...' : 'Generate 15-Min Handover Pass'}
+                {isGenerating ? 'Generating QR pass...' : 'Generate 15-min handover pass'}
               </button>
             </div>
           )}

@@ -55,14 +55,6 @@ import {
   getBandForPassengerCount,
 } from './services/sos';
 
-// Available campus corridors for active shift binding
-const CAMPUS_CORRIDORS = [
-  { id: 'a1111111-1111-4111-8111-111111111111', routeNumber: 'R-101', name: 'Sector 1 Express Corridor' },
-  { id: 'a2222222-2222-4222-8222-222222222222', routeNumber: 'R-102', name: 'Sector 2 Tech Park Express' },
-  { id: 'a3333333-3333-4333-8333-333333333333', routeNumber: 'R-103', name: 'Central Hostels Corridor' },
-  { id: 'a4444444-4444-4444-8444-444444444444', routeNumber: 'R-104', name: 'North Tagarapuvalasa Shuttle' },
-];
-
 export const App: React.FC = () => {
   // Session State
   const [session, setSession] = useState<AuthSession | null>(() => AuthService.getSession());
@@ -104,6 +96,7 @@ export const App: React.FC = () => {
   const [isClaimingTicket, setIsClaimingTicket] = useState<boolean>(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [isShiftReleased, setIsShiftReleased] = useState<boolean>(false);
+  const [confirmAction, setConfirmAction] = useState<'release' | 'revoke' | null>(null);
   const [parentDelegationActive, setParentDelegationActive] = useState<DelegationActiveStatus | null>(null);
 
   // Monitor active delegation state for parent driver: lock transmission if substitute is active
@@ -416,64 +409,7 @@ export const App: React.FC = () => {
       }
 
       if (isMounted) {
-        setRouteManifest({
-          routeId,
-          routeNumber: session?.user?.routeNumber || 'R-101',
-          name: session?.user?.routeName || 'Sector 1 Express Corridor',
-          totalDistanceKm: 14.5,
-          estimatedDurationMinutes: 35,
-          polylineCoordinates: [],
-          stops: [
-            {
-              id: 'rs-1',
-              stopId: 'stop-1',
-              name: 'Campus Main Gate Terminal',
-              code: 'STOP-101',
-              stopOrder: 1,
-              latitude: 17.9045,
-              longitude: 83.4215,
-              estimatedMinutesFromStart: 0,
-              distanceFromOriginKm: 0.0,
-              geofenceRadiusMeters: 50,
-            },
-            {
-              id: 'rs-2',
-              stopId: 'stop-2',
-              name: 'Tagarapuvalasa Junction',
-              code: 'STOP-102',
-              stopOrder: 2,
-              latitude: 17.912,
-              longitude: 83.428,
-              estimatedMinutesFromStart: 8,
-              distanceFromOriginKm: 3.8,
-              geofenceRadiusMeters: 50,
-            },
-            {
-              id: 'rs-3',
-              stopId: 'stop-3',
-              name: 'Anandapuram Toll Gate',
-              code: 'STOP-103',
-              stopOrder: 3,
-              latitude: 17.925,
-              longitude: 83.442,
-              estimatedMinutesFromStart: 20,
-              distanceFromOriginKm: 9.2,
-              geofenceRadiusMeters: 50,
-            },
-            {
-              id: 'rs-4',
-              stopId: 'stop-4',
-              name: 'ANITS Central Campus Terminal',
-              code: 'STOP-104',
-              stopOrder: 4,
-              latitude: 17.935,
-              longitude: 83.456,
-              estimatedMinutesFromStart: 35,
-              distanceFromOriginKm: 14.5,
-              geofenceRadiusMeters: 60,
-            },
-          ],
-        });
+        setRouteManifest(null);
         setLoadingManifest(false);
       }
     };
@@ -616,7 +552,12 @@ export const App: React.FC = () => {
   };
 
   const handleEndDelegatedShift = async () => {
-    if (!confirm('Are you sure you want to end this delegated shift and release the vehicle?')) return;
+    if (confirmAction !== 'release') {
+      setConfirmAction('release');
+      window.setTimeout(() => setConfirmAction((prev) => (prev === 'release' ? null : prev)), 3500);
+      return;
+    }
+    setConfirmAction(null);
     try {
       if (session?.token) {
         await AuthService.revokeDelegation(session.token, session.user.jti);
@@ -630,13 +571,8 @@ export const App: React.FC = () => {
       trackingDaemon.setEmergencyStatus(false);
       setActiveIncident(null);
       AuthService.clearSession();
+      setSession(null);
       setIsShiftReleased(true);
-      alert('Shift released successfully. Vehicle control returned to primary driver. Please close this browser tab.');
-      try {
-        window.close();
-      } catch {
-        // Fallback to UI screen
-      }
     }
   };
 
@@ -656,12 +592,7 @@ export const App: React.FC = () => {
   };
 
   const handleToggleTracking = async () => {
-    if (!session) return;
-
-    if (parentDelegationActive?.activeSession) {
-      alert('Shift is currently delegated to a substitute driver. Telemetry transmission is locked for parent driver. Revoke delegation to resume control.');
-      return;
-    }
+    if (!session || parentDelegationActive?.activeSession) return;
 
     if (daemonState.isRunning) {
       triggerLightTap();
@@ -771,7 +702,7 @@ export const App: React.FC = () => {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-600 text-white border border-rose-500">
           <AlertOctagon className="w-3.5 h-3.5" />
-          EMERGENCY SOS ACTIVE
+          Emergency SOS active
         </span>
       );
     }
@@ -779,7 +710,7 @@ export const App: React.FC = () => {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700">
           <span className="w-2 h-2 rounded-full bg-slate-500" />
-          OFF DUTY
+          Off duty
         </span>
       );
     }
@@ -787,22 +718,22 @@ export const App: React.FC = () => {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-          OFF-ROUTE DETOUR
+          Off-route detour
         </span>
       );
     }
     if (!daemonState.isOnline) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35 tabular-nums">
           <WifiOff className="w-3.5 h-3.5" />
-          OFFLINE ({daemonState.bufferedPingsCount} BUFFERED)
+          Offline ({daemonState.bufferedPingsCount} buffered)
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/35">
         <span className="w-2 h-2 rounded-full bg-blue-400" />
-        ON DUTY • LIVE
+        On duty · Live
       </span>
     );
   };
@@ -815,23 +746,23 @@ export const App: React.FC = () => {
   if (!isKnownPath) {
     return (
       <div className="min-h-screen bg-[#090d14] text-slate-100 font-sans flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-5 shadow-2xl">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-            <AlertTriangle className="w-8 h-8" />
+        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <AlertTriangle className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
-              404 • Route Not Found
+            <span className="text-xs font-medium text-amber-400">
+              404 · Page not found
             </span>
-            <h1 className="text-xl font-black text-white">Kiosk Path Unavailable</h1>
+            <h1 className="text-lg font-semibold text-white">Path unavailable</h1>
             <p className="text-xs text-slate-400">
-              The Driver Console page <span className="font-mono text-slate-200">{currentPathname}</span> does not exist.
+              The Driver Console page <span className="text-slate-200">{currentPathname}</span> does not exist.
             </p>
           </div>
           <button
             type="button"
             onClick={() => window.location.assign('/')}
-            className="w-full py-3.5 px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold uppercase tracking-wider active:scale-95 transition-all cursor-pointer"
+            className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
             Return to Captain Console
           </button>
@@ -852,21 +783,22 @@ export const App: React.FC = () => {
           paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 1rem) + 0.5rem)',
         }}
       >
-        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
-            <Check className="w-8 h-8 stroke-[2.5]" />
+        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <Check className="w-7 h-7 stroke-[2.5]" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white">Shift Concluded</h2>
+            <h2 className="text-base font-semibold text-white">Shift concluded</h2>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              Bus has been successfully released and duty returned to primary driver. You can safely close this browser tab or window.
+              Vehicle control has been returned to the primary driver.
             </p>
           </div>
           <button
-            onClick={() => window.close()}
-            className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wider uppercase transition-colors cursor-pointer"
+            type="button"
+            onClick={() => setIsShiftReleased(false)}
+            className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition-colors cursor-pointer"
           >
-            Close Window
+            Return to Sign In
           </button>
         </div>
       </div>
@@ -1014,7 +946,7 @@ export const App: React.FC = () => {
   const user = session.user;
   const maxCapacity = user.capacity || 55;
   const activeCorridor = {
-    id: user.assignedRouteId || CAMPUS_CORRIDORS[0]!.id,
+    id: user.assignedRouteId || 'unassigned',
     routeNumber: routeManifest?.routeNumber || user.routeNumber || 'UNASSIGNED',
     name: routeManifest?.name || user.routeName || 'No Active Corridor',
   };
@@ -1061,9 +993,13 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={handleEndDelegatedShift}
-                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] tracking-wide uppercase transition-colors shrink-0 cursor-pointer"
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl font-semibold text-xs transition-colors shrink-0 cursor-pointer ${
+                  confirmAction === 'release'
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                }`}
               >
-                Release Bus
+                {confirmAction === 'release' ? 'Tap again to release' : 'Release bus'}
               </button>
             </div>
           </ConsoleCard>
@@ -1090,13 +1026,22 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                if (!confirm('Revoke substitute driver access and take back control of your bus?')) return;
+                if (confirmAction !== 'revoke') {
+                  setConfirmAction('revoke');
+                  window.setTimeout(() => setConfirmAction((prev) => (prev === 'revoke' ? null : prev)), 3500);
+                  return;
+                }
+                setConfirmAction(null);
                 await AuthService.revokeDelegation(session.token, parentDelegationActive.activeSession?.jti);
                 setParentDelegationActive(null);
               }}
-              className="w-full py-2.5 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              className={`w-full min-h-[44px] py-2.5 px-3 rounded-xl font-semibold text-xs transition-colors cursor-pointer ${
+                confirmAction === 'revoke'
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                  : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+              }`}
             >
-              Revoke Delegation & Take Back Bus
+              {confirmAction === 'revoke' ? 'Tap again to confirm take-back' : 'Revoke delegation & resume'}
             </button>
           </ConsoleCard>
         )}

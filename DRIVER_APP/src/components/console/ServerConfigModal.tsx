@@ -70,7 +70,7 @@ export const ServerConfigModal: React.FC<ServerConfigModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+            className="w-10 h-10 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
             aria-label="Close server settings"
           >
             <X className="w-4 h-4" />
@@ -110,7 +110,7 @@ export const ServerConfigModal: React.FC<ServerConfigModalProps> = ({
             <button
               type="button"
               onClick={handleReset}
-              className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               title={`Current active: ${getApiBaseUrl()}`}
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -118,9 +118,9 @@ export const ServerConfigModal: React.FC<ServerConfigModalProps> = ({
             </button>
             <button
               type="submit"
-              className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer"
             >
-              Save Server URL
+              Save server URL
             </button>
           </div>
         </form>

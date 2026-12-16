@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { Role } from '@prisma/client';
-import { getRouteManifest, saveIngestedRoute } from './routes.service.js';
+import { getRouteManifest, listSavedStops, saveIngestedRoute } from './routes.service.js';
 import { CreateStudioRouteSchema, ImportFileRouteSchema } from './routes.schemas.js';
 import { parseRouteFile } from '../../services/routeParser.js';
 import { authenticate, requireRoles } from '../auth/rbac.middleware.js';
@@ -40,6 +40,27 @@ export async function routeManagementRoutes(fastify: FastifyInstance) {
       });
     } catch (err) {
       request.log.warn({ err }, 'Failed to query routes from database');
+      return reply.code(503).send({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        message: 'Database connection currently unavailable',
+      });
+    }
+  });
+
+  /**
+   * GET /api/v1/routes/stops
+   * Returns reusable physical stops across corridors with shared route counts
+   */
+  fastify.get<{ Querystring: { search?: string } }>('/stops', async (request, reply) => {
+    try {
+      const stops = await listSavedStops(request.query?.search);
+      return reply.code(200).send({
+        statusCode: 200,
+        data: stops,
+      });
+    } catch (err) {
+      request.log.warn({ err }, 'Failed to query saved stops from database');
       return reply.code(503).send({
         statusCode: 503,
         error: 'Service Unavailable',

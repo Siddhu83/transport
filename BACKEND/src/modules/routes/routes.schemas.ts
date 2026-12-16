@@ -79,6 +79,7 @@ export type VehicleRouteProgress = z.infer<typeof VehicleRouteProgressSchema>;
 // Route & Stop Ingestion Schemas (Sprint 19)
 
 export const StudioStopInputSchema = z.object({
+  stopId: z.string().uuid().optional(),
   name: z.string().min(1, 'Stop name is required'),
   code: z.string().optional(),
   latitude: z.number().min(-90).max(90),

@@ -57,8 +57,8 @@ export const ShiftControlCard: React.FC<ShiftControlCardProps> = ({
         type="button"
         onClick={onToggleTracking}
         disabled={isDelegationLocked}
-        style={{ minHeight: '54px' }}
-        className={`w-full py-3 px-4 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors ${
+        style={{ minHeight: '56px' }}
+        className={`w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
           isDelegationLocked
             ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
             : isRunning
@@ -69,17 +69,17 @@ export const ShiftControlCard: React.FC<ShiftControlCardProps> = ({
         {isDelegationLocked ? (
           <>
             <Lock className="w-4 h-4" />
-            TELEMETRY PAUSED (DELEGATED)
+            Telemetry paused (delegated)
           </>
         ) : isRunning ? (
           <>
             <Square className="w-4 h-4 fill-current" />
-            END SHIFT (OFFLINE)
+            End shift
           </>
         ) : (
           <>
             <Play className="w-4 h-4 fill-current" />
-            START SHIFT (ONLINE)
+            Start shift
           </>
         )}
       </button>
@@ -89,15 +89,15 @@ export const ShiftControlCard: React.FC<ShiftControlCardProps> = ({
           <button
             type="button"
             onClick={onOpenRouteModal}
-            className="h-10 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <RouteIcon className="w-3.5 h-3.5 text-blue-400" />
-            Configure Route
+            Configure route
           </button>
           <button
             type="button"
             onClick={onOpenDelegateModal}
-            className="h-10 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <QrCode className="w-3.5 h-3.5 text-amber-400" />
             Handover QR

@@ -10,6 +10,8 @@ import {
   Route as RouteIcon,
   AlertCircle,
   Loader2,
+  X,
+  RefreshCw,
 } from 'lucide-react';
 import { ENDPOINTS } from '../../config/api';
 import { AuthService } from '../../services/AuthService';
@@ -19,22 +21,26 @@ import { BusOnboardingModal } from '../../components/admin/BusOnboardingModal';
 
 type FilterTab = 'ALL' | BusStatus;
 
-const STATUS_BADGE_MAP: Record<BusStatus, { label: string; className: string }> = {
+const STATUS_BADGE_MAP: Record<BusStatus, { label: string; className: string; dotClass: string }> = {
   ACTIVE: {
     label: 'Active',
     className: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25',
+    dotClass: 'bg-emerald-400',
   },
   MAINTENANCE: {
     label: 'Maintenance',
     className: 'bg-amber-500/12 text-amber-400 border-amber-500/25',
+    dotClass: 'bg-amber-400',
   },
   INACTIVE: {
     label: 'Inactive',
     className: 'bg-slate-500/15 text-slate-300 border-slate-700',
+    dotClass: 'bg-slate-400',
   },
   EMERGENCY: {
     label: 'SOS',
     className: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    dotClass: 'bg-rose-400',
   },
 };
 
@@ -100,6 +106,17 @@ export const FleetManager: React.FC = () => {
   useEffect(() => {
     loadFleetAndRoutes();
   }, [loadFleetAndRoutes]);
+
+  useEffect(() => {
+    if (!deletingBus) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deleteSubmitting) {
+        setDeletingBus(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [deletingBus, deleteSubmitting]);
 
   const metrics = useMemo(() => {
     const total = buses.length;
@@ -198,46 +215,58 @@ export const FleetManager: React.FC = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#090d14] text-slate-100 font-sans">
-      {/* Compact Workspace Header */}
-      <header className="h-14 px-5 bg-[#101622] border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate('/admin')}
-            className="h-8 px-2.5 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Control Tower</span>
-          </button>
+      {/* Compact Workspace Header (Aligned to Content Grid) */}
+      <header className="h-14 bg-[#101622] border-b border-slate-800 shrink-0">
+        <div className="max-w-7xl w-full h-full mx-auto px-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              className="h-8 px-2.5 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Control Tower</span>
+            </button>
 
-          <div className="h-4 w-px bg-slate-800 shrink-0" />
+            <div className="h-4 w-px bg-slate-800 shrink-0" />
 
-          <div className="flex items-center gap-2 min-w-0">
-            <Bus className="w-4 h-4 text-blue-400 shrink-0" />
-            <h1 className="text-sm font-semibold text-slate-50 truncate">Fleet Manager</h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <Bus className="w-4 h-4 text-blue-400 shrink-0" />
+              <h1 className="text-sm font-semibold text-slate-50 truncate">Fleet Manager</h1>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => navigate('/admin/route-studio')}
-            className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
-          >
-            <RouteIcon className="w-3.5 h-3.5 text-blue-400" />
-            <span className="hidden sm:inline">Route Studio</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingBus(null);
-              setModalOpen(true);
-            }}
-            className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add bus</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={loadFleetAndRoutes}
+              disabled={loading}
+              aria-label="Refresh fleet list"
+              title="Refresh fleet list"
+              className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-400' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/route-studio')}
+              className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            >
+              <RouteIcon className="w-3.5 h-3.5 text-blue-400" />
+              <span className="hidden sm:inline">Route Studio</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBus(null);
+                setModalOpen(true);
+              }}
+              className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add bus</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -251,8 +280,18 @@ export const FleetManager: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search bus, plate, corridor, or crew..."
-              className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#090d14] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
+              className="w-full h-9 pl-9 pr-8 rounded-lg bg-[#090d14] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer transition-colors duration-150"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -311,7 +350,102 @@ export const FleetManager: React.FC = () => {
 
         <div className="flex-1 min-h-0 rounded-xl bg-[#101622] border border-slate-800 flex flex-col overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            {/* Compact Mobile Card List (< 768px) */}
+            <div className="md:hidden divide-y divide-slate-800/80">
+              {loading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="p-4 space-y-2 animate-pulse">
+                    <div className="h-4 w-32 bg-slate-800 rounded" />
+                    <div className="h-3 w-48 bg-slate-800 rounded" />
+                  </div>
+                ))
+              ) : filteredBuses.length === 0 ? (
+                <div className="py-12 px-4 text-center space-y-2 text-xs text-slate-400">
+                  <p>
+                    {buses.length === 0
+                      ? 'No vehicles configured yet. Tap "Add bus" to add your first bus.'
+                      : 'No vehicles match the active search or status filter.'}
+                  </p>
+                  {buses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('ALL');
+                      }}
+                      className="h-8 px-3 rounded-lg bg-[#161e2e] border border-slate-800 text-slate-200 hover:bg-slate-800 font-medium cursor-pointer"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                filteredBuses.map((bus) => {
+                  const badge = STATUS_BADGE_MAP[bus.status] || STATUS_BADGE_MAP.ACTIVE;
+                  return (
+                    <div key={bus.id} className="p-4 space-y-3 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-slate-100">{bus.busNumber}</div>
+                          <div className="text-[11px] text-slate-400 tabular-nums">
+                            {bus.licensePlate} · {bus.capacity} seats
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium ${badge.className}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${badge.dotClass}`} />
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
+                        <div>
+                          <span className="block text-slate-500">Corridor</span>
+                          <span className="text-slate-200 font-medium truncate block">
+                            {bus.currentRoute ? `${bus.currentRoute.routeNumber} · ${bus.currentRoute.name}` : 'Unassigned'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-slate-500">Driver</span>
+                          <span className="text-slate-200 font-medium truncate block">
+                            {bus.driver ? bus.driver.name : 'Unassigned'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBus(bus);
+                            setModalOpen(true);
+                          }}
+                          className="h-9 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-slate-200 font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeletingBus(bus);
+                          }}
+                          className="h-9 px-3 rounded-lg bg-[#161e2e] hover:bg-rose-500/15 border border-slate-800 hover:border-rose-500/30 text-slate-400 hover:text-rose-400 font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Fleet Registry Table */}
+            <table className="hidden md:table w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-[#0d121c] border-b border-slate-800">
                 <tr className="text-[11px] font-medium text-slate-400">
                   <th className="py-3 px-4">Vehicle</th>
@@ -339,9 +473,25 @@ export const FleetManager: React.FC = () => {
                 ) : filteredBuses.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 px-4 text-center text-slate-400">
-                      {buses.length === 0
-                        ? 'No vehicles configured yet. Click "Add bus" to add your first bus.'
-                        : 'No vehicles match the active search or status filter.'}
+                      <div className="space-y-2.5">
+                        <p>
+                          {buses.length === 0
+                            ? 'No vehicles configured yet. Click "Add bus" to add your first bus.'
+                            : 'No vehicles match the active search or status filter.'}
+                        </p>
+                        {buses.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery('');
+                              setStatusFilter('ALL');
+                            }}
+                            className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 cursor-pointer transition-colors duration-150"
+                          >
+                            Reset filters
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -354,7 +504,10 @@ export const FleetManager: React.FC = () => {
                           <div className="text-[11px] text-slate-400 tabular-nums">{bus.licensePlate}</div>
                         </td>
                         <td className="py-3 px-4">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${badge.className}`}>
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium ${badge.className}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${badge.dotClass}`} />
                             {badge.label}
                           </span>
                         </td>
@@ -373,56 +526,60 @@ export const FleetManager: React.FC = () => {
                             <span className="text-slate-500">Unassigned</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 max-w-[210px]">
+                        <td className="py-3 px-4 max-w-[220px]">
                           {bus.driver ? (
                             <div>
                               <div className="font-medium text-slate-200 truncate">{bus.driver.name}</div>
-                              <div className="text-[11px] text-slate-400 truncate">{bus.driver.email}</div>
-                              {bus.driver.phoneNumber && (
-                                <div className="text-[11px] text-slate-500 tabular-nums">{bus.driver.phoneNumber}</div>
-                              )}
+                              <div className="text-[11px] text-slate-400 truncate tabular-nums">
+                                {bus.driver.email}
+                                {bus.driver.phoneNumber ? ` · ${bus.driver.phoneNumber}` : ''}
+                              </div>
                             </div>
                           ) : (
                             <span className="text-slate-500">Unassigned</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 max-w-[210px]">
+                        <td className="py-3 px-4 max-w-[220px]">
                           {bus.incharge ? (
                             <div>
                               <div className="font-medium text-slate-200 truncate">{bus.incharge.name}</div>
-                              <div className="text-[11px] text-slate-400 truncate">{bus.incharge.email}</div>
-                              {bus.incharge.phoneNumber && (
-                                <div className="text-[11px] text-slate-500 tabular-nums">{bus.incharge.phoneNumber}</div>
-                              )}
+                              <div className="text-[11px] text-slate-400 truncate tabular-nums">
+                                {bus.incharge.email}
+                                {bus.incharge.phoneNumber ? ` · ${bus.incharge.phoneNumber}` : ''}
+                              </div>
                             </div>
                           ) : (
                             <span className="text-slate-500">Unassigned</span>
                           )}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center">
                             <button
                               type="button"
                               onClick={() => {
                                 setEditingBus(bus);
                                 setModalOpen(true);
                               }}
+                              title={`Edit ${bus.busNumber}`}
                               aria-label={`Edit ${bus.busNumber}`}
-                              className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                              className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 hover:border-blue-500/40 text-slate-300 hover:text-blue-300 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeletingBus(bus);
-                              }}
-                              aria-label={`Delete ${bus.busNumber}`}
-                              className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-rose-500/15 border border-slate-800 hover:border-rose-500/30 text-slate-400 hover:text-rose-400 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="ml-2 pl-2 border-l border-slate-800/80">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteError(null);
+                                  setDeletingBus(bus);
+                                }}
+                                title={`Delete ${bus.busNumber}`}
+                                aria-label={`Delete ${bus.busNumber}`}
+                                className="w-8 h-8 rounded-lg bg-[#161e2e] hover:bg-rose-500/15 border border-slate-800 hover:border-rose-500/30 text-slate-500 hover:text-rose-400 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         </td>
                       </tr>

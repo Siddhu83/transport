@@ -26,10 +26,10 @@ export const ActiveSosCard: React.FC<ActiveSosCardProps> = ({
   return (
     <ConsoleCard
       tone="danger"
-      title={`INCIDENT ${activeIncident.incidentId}`}
+      title={`Incident ${activeIncident.incidentId}`}
       icon={<ShieldAlert className="w-4 h-4 text-rose-400" />}
       headerRight={
-        <span className="text-[11px] font-mono font-semibold text-rose-200 tabular-nums">
+        <span className="text-[11px] font-semibold text-rose-200 tabular-nums">
           {Math.floor(sosElapsedSeconds / 60)}m {sosElapsedSeconds % 60}s elapsed
         </span>
       }
@@ -40,10 +40,10 @@ export const ActiveSosCard: React.FC<ActiveSosCardProps> = ({
             {SOS_REASON_LABELS[activeIncident.reason]?.label}
           </h3>
           <p className="text-xs text-rose-200/80 mt-1 leading-relaxed">
-            Emergency broadcast active. Control tower is sweeping nearby relief buses within 5 km.
+            Emergency broadcast active. Dispatch is locating nearby relief buses within 5 km.
           </p>
         </div>
-        <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 text-[11px] font-semibold border border-rose-500/35 shrink-0">
+        <span className="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-200 text-[11px] font-semibold border border-rose-500/35 shrink-0">
           {PASSENGER_BAND_LABELS[activeIncident.strandedPassengerBand]?.label}
         </span>
       </div>
@@ -51,10 +51,10 @@ export const ActiveSosCard: React.FC<ActiveSosCardProps> = ({
       <button
         type="button"
         onClick={onResolveSos}
-        className="w-full min-h-[50px] py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 border border-rose-400/40 transition-colors cursor-pointer active:scale-[0.99]"
+        className="w-full min-h-[52px] py-2.5 px-4 rounded-xl font-semibold text-sm bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 border border-rose-400/40 transition-colors cursor-pointer active:scale-[0.99]"
       >
         <Check className="w-4 h-4 stroke-[2.5]" />
-        Relief Arrived • Resolve Incident
+        Relief arrived · Resolve incident
       </button>
     </ConsoleCard>
   );
@@ -95,27 +95,27 @@ export const SosTriggerCard: React.FC<SosTriggerCardProps> = ({
     >
       <ConsoleCard
         tone="danger"
-        title="Emergency Breakdown SOS"
-        headerRight={<span className="text-[11px] font-mono text-slate-400">2s Guard</span>}
+        title="Emergency SOS"
+        headerRight={<span className="text-[11px] text-slate-400 tabular-nums">2s hold</span>}
       >
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold text-white">Broadcast Emergency SOS</h3>
+            <h3 className="text-sm font-bold text-white">Request emergency relief</h3>
             <p className="text-xs text-slate-400 mt-0.5 leading-snug">
               {isHoldingSos ? (
-                <span className="text-rose-400 font-semibold">
-                  Hold firmly... {((2000 - (sosHoldProgress / 100) * 2000) / 1000).toFixed(1)}s
+                <span className="text-rose-400 font-semibold tabular-nums">
+                  Keep holding... {((2000 - (sosHoldProgress / 100) * 2000) / 1000).toFixed(1)}s
                 </span>
               ) : hasActiveIncident ? (
-                <span className="text-rose-400 font-semibold">Incident broadcast active</span>
+                <span className="text-rose-400 font-semibold">Emergency broadcast active</span>
               ) : (
-                <span>Press and hold for 2 seconds to request a relief bus</span>
+                <span>Press and hold 2 seconds to alert dispatch</span>
               )}
             </p>
           </div>
 
-          <div className="relative w-20 h-20 flex items-center justify-center shrink-0 select-none touch-none">
-            <svg className="w-20 h-20 -rotate-90 transform" viewBox="0 0 100 100">
+          <div className="relative w-24 h-24 flex items-center justify-center shrink-0 select-none touch-none">
+            <svg className="w-24 h-24 -rotate-90 transform" viewBox="0 0 100 100">
               <circle cx="50" cy="50" r={RADIUS} className="stroke-slate-800" strokeWidth="6" fill="transparent" />
               <circle
                 cx="50"
@@ -137,18 +137,18 @@ export const SosTriggerCard: React.FC<SosTriggerCardProps> = ({
               onPointerLeave={onCancelHold}
               onPointerCancel={onCancelHold}
               disabled={hasActiveIncident}
-              className={`absolute w-14 h-14 rounded-full flex flex-col items-center justify-center transition-transform active:scale-95 ${
+              className={`absolute w-[72px] h-[72px] rounded-full flex flex-col items-center justify-center transition-transform active:scale-95 ${
                 hasActiveIncident
                   ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   : isHoldingSos
                   ? 'bg-rose-500 text-white scale-105'
                   : 'bg-rose-600 hover:bg-rose-500 text-white cursor-pointer'
               }`}
-              style={{ minWidth: '56px', minHeight: '56px' }}
-              aria-label="Hold 2 seconds to trigger SOS Breakdown"
+              style={{ minWidth: '72px', minHeight: '72px' }}
+              aria-label="Hold 2 seconds to trigger emergency SOS"
             >
               <AlertOctagon className="w-6 h-6" />
-              <span className="text-[9px] font-bold tracking-wider uppercase mt-0.5">
+              <span className="text-[11px] font-bold tabular-nums mt-0.5">
                 {isHoldingSos ? `${sosHoldProgress}%` : 'SOS'}
               </span>
             </button>
@@ -228,17 +228,17 @@ export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
             <div className="min-w-0">
               <h3
                 id="sos-modal-title"
-                className="font-bold text-xs sm:text-sm text-white uppercase tracking-wider truncate"
+                className="font-semibold text-sm text-white truncate"
               >
-                Confirm Emergency Breakdown
+                Confirm emergency SOS
               </h3>
-              <p className="text-[11px] text-rose-300/90 truncate">Immediate Relief Fleet Dispatch</p>
+              <p className="text-[11px] text-rose-300/90 truncate">Immediate relief bus dispatch</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg text-slate-400 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            className="w-10 h-10 rounded-xl text-slate-400 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             aria-label="Close SOS modal"
           >
             <X className="w-4 h-4" />
@@ -249,8 +249,8 @@ export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
         {/* Scrollable Middle Form */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-4">
           <div className="space-y-2">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-              Stranded Passenger Load
+            <label className="block text-xs font-semibold text-slate-300">
+              Stranded passenger load
             </label>
             <div className="grid grid-cols-2 gap-2">
               {PASSENGER_BANDS.map((band) => {
@@ -280,8 +280,8 @@ export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-              Primary Incident Cause
+            <label className="block text-xs font-semibold text-slate-300">
+              Primary cause
             </label>
             <div className="grid grid-cols-1 gap-1.5">
               {SOS_REASONS.map((reason) => {
@@ -332,20 +332,20 @@ export const SosConfirmModal: React.FC<SosConfirmModalProps> = ({
             type="button"
             onClick={onConfirm}
             disabled={isSubmittingSos}
-            className="w-full min-h-[52px] sm:min-h-[60px] py-3 px-4 rounded-xl font-bold text-xs sm:text-sm tracking-wider uppercase bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 border border-rose-400/40 transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-full min-h-[52px] sm:min-h-[56px] py-3 px-4 rounded-xl font-semibold text-sm bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center gap-2 border border-rose-400/40 transition-colors disabled:opacity-50 cursor-pointer"
           >
             <ShieldAlert className="w-5 h-5 shrink-0" />
             <span className="truncate">
-              {isSubmittingSos ? 'Broadcasting Emergency...' : 'Emit Emergency SOS Broadcast'}
+              {isSubmittingSos ? 'Sending SOS alert...' : 'Send emergency SOS'}
             </span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+            className="w-full min-h-[40px] py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
           >
-            Cancel / False Alarm
+            Cancel
           </button>
         </div>
       </div>

@@ -19,6 +19,8 @@ import {
   Compass,
   Route as RouteIcon,
   LogOut,
+  X,
+  Phone,
 } from 'lucide-react';
 import { useTelemetryStream } from '../../hooks/useTelemetryStream';
 import { useFleetInterpolation } from '../../hooks/useFleetInterpolation';
@@ -260,15 +262,35 @@ export const ControlTower: React.FC = () => {
     return interpolatedGeoJson.features.map((f) => f.properties as VehicleFeatureProperties);
   }, [interpolatedGeoJson]);
 
-  // Metric Summaries
+  // Metric Summaries (deduplicate live SOS vehicles bound to activeIncident)
   const metrics = useMemo(() => {
     const total = vehicles.length;
-    const emergency = vehicles.filter((v) => v.status === 'SOS').length + (activeIncident ? 1 : 0);
-    const detour = vehicles.filter((v) => v.status === 'DETOUR' || Boolean(v.isOffRoute || v.progress?.isOffRoute)).length;
-    const delayed = vehicles.filter((v) => v.status === 'DELAYED').length;
-    const nominal = Math.max(0, total - emergency - detour - delayed);
-    return { total, nominal, detour, delayed, emergency };
+    const emergencyBusIds = new Set(vehicles.filter((v) => v.status === 'SOS').map((v) => v.busId));
+    if (activeIncident && activeIncident.status !== 'RESOLVED') {
+      emergencyBusIds.add(activeIncident.busId);
+    }
+
+    const detour = vehicles.filter(
+      (v) =>
+        !emergencyBusIds.has(v.busId) &&
+        (v.status === 'DETOUR' || Boolean(v.isOffRoute || v.progress?.isOffRoute))
+    ).length;
+    const delayed = vehicles.filter(
+      (v) =>
+        !emergencyBusIds.has(v.busId) &&
+        !(v.status === 'DETOUR' || Boolean(v.isOffRoute || v.progress?.isOffRoute)) &&
+        v.status === 'DELAYED'
+    ).length;
+    const vehiclesInEmergency = vehicles.filter((v) => emergencyBusIds.has(v.busId)).length;
+    const nominal = Math.max(0, total - vehiclesInEmergency - detour - delayed);
+
+    return { total, nominal, detour, delayed, emergency: emergencyBusIds.size };
   }, [vehicles, activeIncident]);
+
+  const selectedVehicle = useMemo(
+    () => vehicles.find((v) => v.busId === selectedBusId) || null,
+    [vehicles, selectedBusId]
+  );
 
   // Filtered vehicles for sidebar roster
   const filteredVehicles = useMemo(() => {
@@ -500,6 +522,14 @@ export const ControlTower: React.FC = () => {
       source.setData(withBusMarkerVisuals(interpolatedGeoJson));
     }
   }, [interpolatedGeoJson, mapLoaded]);
+
+  // Keep MapLibre canvas dimensions synchronized when the sidebar collapses or expands
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      mapRef.current?.resize();
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [sidebarOpen]);
 
   // 3. Synchronize SOS Radius Perimeter Circle Layer
   useEffect(() => {
@@ -749,7 +779,11 @@ export const ControlTower: React.FC = () => {
                     }`}
                   />
                   <span className="truncate">
-                    {isConnected ? `Live · ${latencyMs || 28} ms` : 'Connecting...'}
+                    {isConnected
+                      ? latencyMs != null
+                        ? `Live · ${latencyMs} ms`
+                        : 'Live telemetry'
+                      : 'Connecting...'}
                   </span>
                 </div>
               </div>
@@ -806,8 +840,18 @@ export const ControlTower: React.FC = () => {
               placeholder="Search plate, bus ID, or route..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-9 pl-9 pr-3 text-xs rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
+              className="w-full h-9 pl-9 pr-8 text-xs rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear vehicle search"
+                className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer transition-colors duration-150"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -856,17 +900,37 @@ export const ControlTower: React.FC = () => {
           {!isConnected && vehicles.length === 0 ? (
             <SidebarSkeleton count={5} />
           ) : filteredVehicles.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 text-xs">
-              No vehicles match this filter.
+            <div className="p-8 text-center text-slate-500 text-xs space-y-2.5">
+              <p>
+                {vehicles.length === 0
+                  ? 'Waiting for active vehicle telemetry...'
+                  : 'No vehicles match this filter.'}
+              </p>
+              {vehicles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('ALL');
+                  }}
+                  className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 cursor-pointer transition-colors duration-150"
+                >
+                  Reset filters
+                </button>
+              )}
             </div>
           ) : (
             filteredVehicles.map((bus) => {
               const isSelected = bus.busId === selectedBusId;
               const isIncidentBus = bus.busId === activeIncident?.busId;
               const capacity = bus.capacity || 55;
-              const count = bus.passengerCount || 35;
-              const occPct = Math.round((count / capacity) * 100);
+              const hasPassengerCount = typeof bus.passengerCount === 'number';
+              const occPct = hasPassengerCount
+                ? Math.round(((bus.passengerCount ?? 0) / capacity) * 100)
+                : null;
               const isDetour = bus.status === 'DETOUR' || Boolean(bus.isOffRoute || bus.progress?.isOffRoute);
+              const isSos = isIncidentBus || bus.status === 'SOS';
+              const isDelayed = !isSos && !isDetour && bus.status === 'DELAYED';
 
               return (
                 <button
@@ -891,22 +955,29 @@ export const ControlTower: React.FC = () => {
 
                     <div className="flex items-center gap-1 shrink-0">
                       {bus.isDelegated && (
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-300 border border-amber-500/25">
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/12 text-sky-300 border border-sky-500/25">
                           Relief
                         </span>
                       )}
                       <span
-                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
-                          isIncidentBus || bus.status === 'SOS'
+                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1.5 ${
+                          isSos
                             ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                            : isDetour
-                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                            : bus.status === 'DELAYED'
-                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                            : 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                            : isDetour || isDelayed
+                            ? 'bg-amber-500/12 text-amber-400 border-amber-500/25'
+                            : 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25'
                         }`}
                       >
-                        {isIncidentBus ? 'SOS' : isDetour ? 'Detour' : bus.status === 'ACTIVE' ? 'Active' : bus.status}
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isSos
+                              ? 'bg-rose-400'
+                              : isDetour || isDelayed
+                              ? 'bg-amber-400'
+                              : 'bg-emerald-400'
+                          }`}
+                        />
+                        {isSos ? 'SOS' : isDetour ? 'Detour' : isDelayed ? 'Stale' : 'Active'}
                       </span>
                     </div>
                   </div>
@@ -918,11 +989,11 @@ export const ControlTower: React.FC = () => {
                   <div className="flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
                     <span className="flex items-center gap-1">
                       <Gauge className="w-3 h-3 text-slate-500" />
-                      {bus.speed || 32} km/h
+                      {Math.round(bus.speed ?? 0)} km/h
                     </span>
                     <span className="flex items-center gap-1">
                       <Users className="w-3 h-3 text-slate-500" />
-                      {count}/{capacity} ({occPct}%)
+                      {hasPassengerCount ? `${bus.passengerCount}/${capacity} (${occPct}%)` : `${capacity} seats`}
                     </span>
                   </div>
                 </button>
@@ -933,14 +1004,25 @@ export const ControlTower: React.FC = () => {
 
         {/* Sidebar Footer Drill Action */}
         <div className="p-3 border-t border-slate-800 bg-[#0d121c]/80">
-          <button
-            type="button"
-            onClick={handleTriggerTestIncident}
-            className="w-full h-9 px-3 rounded-lg bg-[#161e2e] hover:bg-rose-500/12 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-medium text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
-          >
-            <Flame className="w-3.5 h-3.5 text-rose-400" />
-            <span>Simulate SOS drill</span>
-          </button>
+          {activeIncident?.isSimulated ? (
+            <button
+              type="button"
+              onClick={handleResolveIncident}
+              className="w-full h-9 px-3 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/40 text-rose-300 font-medium text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>End simulated drill</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleTriggerTestIncident}
+              className="w-full h-9 px-3 rounded-lg bg-[#161e2e] hover:bg-rose-500/12 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-medium text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+            >
+              <Flame className="w-3.5 h-3.5 text-rose-400" />
+              <span>Simulate SOS drill</span>
+            </button>
+          )}
         </div>
       </aside>
 
@@ -1048,9 +1130,72 @@ export const ControlTower: React.FC = () => {
           </div>
         </div>
 
+        {/* Selected Vehicle Quick Inspector (when no SOS drawer is active) */}
+        {selectedVehicle && (!activeIncident || activeIncident.status === 'RESOLVED') && (
+          <div className="absolute left-4 bottom-6 z-10 w-72 max-w-[calc(100%-5rem)] rounded-xl bg-[#101622]/95 border border-slate-800 p-3.5 shadow-xl space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-100 truncate">
+                  {selectedVehicle.plateNumber || selectedVehicle.busId}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {selectedVehicle.routeName || 'Campus Corridor'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBusId(null)}
+                aria-label="Close vehicle inspector"
+                className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 flex items-center justify-center shrink-0 cursor-pointer transition-colors duration-150"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-300 tabular-nums pt-2 border-t border-slate-800/80">
+              <span className="flex items-center gap-1">
+                <Gauge className="w-3.5 h-3.5 text-blue-400" />
+                {Math.round(selectedVehicle.speed ?? 0)} km/h
+              </span>
+              <span className="flex items-center gap-1">
+                <Users className="w-3.5 h-3.5 text-slate-400" />
+                {typeof selectedVehicle.passengerCount === 'number'
+                  ? `${selectedVehicle.passengerCount}/${selectedVehicle.capacity || 55}`
+                  : `${selectedVehicle.capacity || 55} seats`}
+              </span>
+            </div>
+
+            {(selectedVehicle.isOffRoute || selectedVehicle.progress?.isOffRoute) && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 tabular-nums">
+                Off corridor
+                {typeof selectedVehicle.deviationMeters === 'number'
+                  ? ` · ${Math.round(selectedVehicle.deviationMeters)} m`
+                  : ''}
+              </div>
+            )}
+
+            {selectedVehicle.driverName && (
+              <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
+                <span className="text-slate-400 truncate">
+                  Driver: <span className="text-slate-200 font-medium">{selectedVehicle.driverName}</span>
+                </span>
+                {selectedVehicle.driverPhone && (
+                  <a
+                    href={`tel:${selectedVehicle.driverPhone}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-blue-400 font-medium shrink-0"
+                  >
+                    <Phone className="w-3 h-3" />
+                    <span>Call</span>
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* 3. Incident Relief Dispatch Drawer */}
         {activeIncident && activeIncident.status !== 'RESOLVED' && (
-          <div className="absolute left-4 right-4 bottom-6 max-w-xl mx-auto z-10 rounded-2xl bg-[#101622]/95 border border-slate-800 p-4 shadow-2xl">
+          <div className="absolute left-4 right-16 md:right-4 bottom-6 max-w-xl mx-auto z-10 rounded-2xl bg-[#101622]/95 border border-slate-800 p-4 shadow-2xl">
             <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
