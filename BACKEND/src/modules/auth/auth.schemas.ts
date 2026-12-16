@@ -13,6 +13,7 @@ export const RegisterUserSchema = z.object({
   role: z.nativeEnum(Role).default(Role.STUDENT),
   assignedBusId: z.string().uuid().optional(),
   assignedRouteId: z.string().uuid().optional(),
+  phoneNumber: z.string().trim().min(5).max(24).optional(),
 });
 
 export type LoginInput = z.infer<typeof LoginSchema>;
@@ -32,6 +33,7 @@ export interface TokenPayload {
   capacity?: number | null;
   routeNumber?: string | null;
   routeName?: string | null;
+  phoneNumber?: string | null;
   // Ephemeral Shift Delegation Claims (Sprint 16 & Feedback Fixes)
   isDelegated?: boolean;
   delegationId?: string;
