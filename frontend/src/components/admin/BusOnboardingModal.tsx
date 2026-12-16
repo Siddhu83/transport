@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Loader2,
   ExternalLink,
+  ChevronDown,
 } from 'lucide-react';
 import {
   BusFormPayload,
@@ -49,6 +50,7 @@ interface CrewCredentialSectionProps {
   roleLabel: string;
   draft: CrewDraft;
   hasExistingUser: boolean;
+  defaultExpanded?: boolean;
   onChange: (next: CrewDraft) => void;
 }
 
@@ -57,9 +59,19 @@ const CrewCredentialSection: React.FC<CrewCredentialSectionProps> = ({
   roleLabel,
   draft,
   hasExistingUser,
+  defaultExpanded = true,
   onChange,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  useEffect(() => {
+    setExpanded(
+      defaultExpanded ||
+        hasExistingUser ||
+        Boolean(draft.name || draft.email || draft.phoneNumber || draft.password)
+    );
+  }, [defaultExpanded, hasExistingUser, draft.name, draft.email, draft.phoneNumber, draft.password]);
 
   const handleGenerate = () => {
     onChange({ ...draft, password: generateReadablePassword(), unlink: false });
@@ -104,19 +116,45 @@ const CrewCredentialSection: React.FC<CrewCredentialSectionProps> = ({
               {draft.unlink ? 'Will unlink' : 'Unlink'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleCopy}
-            disabled={!draft.email.trim() || draft.unlink}
-            className="h-7 px-2.5 rounded-md bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-[11px] font-medium text-slate-300 disabled:opacity-40 transition-colors duration-150 flex items-center gap-1 cursor-pointer"
-          >
-            {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-            <span>{copied ? 'Copied' : 'Copy login'}</span>
-          </button>
+          {!expanded && !hasExistingUser ? (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="h-7 px-2.5 rounded-md bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-[11px] font-medium text-blue-400 hover:text-blue-300 transition-colors duration-150 flex items-center gap-1 cursor-pointer"
+            >
+              <span>Assign {roleLabel.toLowerCase()}</span>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleCopy}
+                disabled={!draft.email.trim() || draft.unlink}
+                className="h-7 px-2.5 rounded-md bg-[#161e2e] hover:bg-slate-800 border border-slate-800 text-[11px] font-medium text-slate-300 disabled:opacity-40 transition-colors duration-150 flex items-center gap-1 cursor-pointer"
+              >
+                {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                <span>{copied ? 'Copied' : 'Copy login'}</span>
+              </button>
+              {!defaultExpanded && !hasExistingUser && !draft.name && !draft.email && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className="h-7 px-2 rounded-md text-[11px] font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  Hide
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      {draft.unlink ? (
+      {!expanded ? (
+        <p className="text-[11px] text-slate-500">
+          Optional account. Click &ldquo;Assign {roleLabel.toLowerCase()}&rdquo; to add credentials now.
+        </p>
+      ) : draft.unlink ? (
         <p className="text-xs text-rose-300/90">
           This {roleLabel.toLowerCase()} will be detached from the vehicle when saved.
         </p>
@@ -274,6 +312,17 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
     }
   }, [isOpen, bus]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, submitting, onClose]);
+
   if (!isOpen) return null;
 
   const validateCrewDraft = (draft: CrewDraft, existingId: string | null, label: string): string | null => {
@@ -388,126 +437,130 @@ export const BusOnboardingModal: React.FC<BusOnboardingModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
-          {formError && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <span>{formError}</span>
-            </div>
-          )}
+        {/* Form Container with Scrollable Body & Pinned Action Footer */}
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
+            {formError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
 
-          {/* Vehicle & Corridor Section */}
-          <div className="rounded-xl bg-[#0d121c] border border-slate-800 p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <RouteIcon className="w-4 h-4 text-blue-400" />
-              <h3 className="text-xs font-semibold text-slate-100">Vehicle & corridor</h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-400 mb-1">Bus number</label>
-                <input
-                  type="text"
-                  required
-                  value={busNumber}
-                  onChange={(e) => setBusNumber(e.target.value)}
-                  placeholder="BUS-101"
-                  className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
-                />
+            {/* Vehicle & Corridor Section */}
+            <div className="rounded-xl bg-[#0d121c] border border-slate-800 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <RouteIcon className="w-4 h-4 text-blue-400" />
+                <h3 className="text-xs font-semibold text-slate-100">Vehicle & corridor</h3>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-400 mb-1">License plate</label>
-                <input
-                  type="text"
-                  required
-                  value={licensePlate}
-                  onChange={(e) => setLicensePlate(e.target.value)}
-                  placeholder="AP-39-TE-1001"
-                  className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 uppercase focus:outline-none focus:border-blue-500 transition-colors duration-150"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Bus number</label>
+                  <input
+                    type="text"
+                    required
+                    value={busNumber}
+                    onChange={(e) => setBusNumber(e.target.value)}
+                    placeholder="BUS-101"
+                    className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors duration-150"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">License plate</label>
+                  <input
+                    type="text"
+                    required
+                    value={licensePlate}
+                    onChange={(e) => setLicensePlate(e.target.value)}
+                    placeholder="AP-39-TE-1001"
+                    className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 placeholder-slate-500 uppercase focus:outline-none focus:border-blue-500 transition-colors duration-150"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Seating capacity</label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={120}
+                    required
+                    value={capacity}
+                    onChange={(e) => setCapacity(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 tabular-nums focus:outline-none focus:border-blue-500 transition-colors duration-150"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Operational status</label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as BusStatus)}
+                    className="w-full h-9 px-2.5 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 text-xs focus:outline-none focus:border-blue-500 transition-colors duration-150"
+                  >
+                    <option value="ACTIVE">Active</option>
+                    <option value="MAINTENANCE">Maintenance</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="EMERGENCY">Emergency SOS</option>
+                  </select>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-400 mb-1">Seating capacity</label>
-                <input
-                  type="number"
-                  min={10}
-                  max={120}
-                  required
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 tabular-nums focus:outline-none focus:border-blue-500 transition-colors duration-150"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-400 mb-1">Operational status</label>
+              <div className="text-xs">
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="bus-corridor-select" className="text-[11px] font-medium text-slate-400">
+                    Assigned corridor
+                  </label>
+                  <button
+                    type="button"
+                    onClick={onOpenRouteStudio}
+                    className="text-[11px] font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Route Studio</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                </div>
                 <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as BusStatus)}
+                  id="bus-corridor-select"
+                  value={currentRouteId}
+                  onChange={(e) => setCurrentRouteId(e.target.value)}
                   className="w-full h-9 px-2.5 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 text-xs focus:outline-none focus:border-blue-500 transition-colors duration-150"
                 >
-                  <option value="ACTIVE">Active</option>
-                  <option value="MAINTENANCE">Maintenance</option>
-                  <option value="INACTIVE">Inactive</option>
-                  <option value="EMERGENCY">Emergency SOS</option>
+                  <option value="">Unassigned (no corridor)</option>
+                  {(bus?.currentRoute && !routes.some((r) => r.id === bus.currentRoute!.id)
+                    ? [bus.currentRoute, ...routes]
+                    : routes
+                  ).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.routeNumber} · {r.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
-            <div className="text-xs">
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor="bus-corridor-select" className="text-[11px] font-medium text-slate-400">
-                  Assigned corridor
-                </label>
-                <button
-                  type="button"
-                  onClick={onOpenRouteStudio}
-                  className="text-[11px] font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Route Studio</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              </div>
-              <select
-                id="bus-corridor-select"
-                value={currentRouteId}
-                onChange={(e) => setCurrentRouteId(e.target.value)}
-                className="w-full h-9 px-2.5 rounded-lg bg-[#090d14] border border-slate-800 text-slate-100 text-xs focus:outline-none focus:border-blue-500 transition-colors duration-150"
-              >
-                <option value="">Unassigned (no corridor)</option>
-                {(bus?.currentRoute && !routes.some((r) => r.id === bus.currentRoute!.id)
-                  ? [bus.currentRoute, ...routes]
-                  : routes
-                ).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.routeNumber} · {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CrewCredentialSection
+              title="Driver credentials"
+              roleLabel="Driver"
+              draft={driver}
+              hasExistingUser={Boolean(bus?.driverId)}
+              defaultExpanded={true}
+              onChange={setDriver}
+            />
+
+            <CrewCredentialSection
+              title="Bus In-Charge credentials"
+              roleLabel="Bus In-Charge"
+              draft={incharge}
+              hasExistingUser={Boolean(bus?.inchargeId)}
+              defaultExpanded={Boolean(bus?.inchargeId)}
+              onChange={setIncharge}
+            />
           </div>
 
-          <CrewCredentialSection
-            title="Driver credentials"
-            roleLabel="Driver"
-            draft={driver}
-            hasExistingUser={Boolean(bus?.driverId)}
-            onChange={setDriver}
-          />
-
-          <CrewCredentialSection
-            title="Bus In-Charge credentials"
-            roleLabel="Bus In-Charge"
-            draft={incharge}
-            hasExistingUser={Boolean(bus?.inchargeId)}
-            onChange={setIncharge}
-          />
-
-          {/* Footer Actions */}
-          <div className="pt-2 border-t border-slate-800 flex items-center justify-end gap-2.5">
+          {/* Pinned Footer Actions */}
+          <div className="px-6 py-4 bg-[#0d121c] border-t border-slate-800 flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
