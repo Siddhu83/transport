@@ -61,14 +61,18 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          mkdir -p /tmp/driver-native-src
+          mkdir -p /tmp/driver-native-src /tmp/driver-native-res
           cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.custom.xml
           cp -r android/app/src/main/java/com/transitsystem/driver/* /tmp/driver-native-src/
+          if [ -d android/app/src/main/res ]; then
+            cp -r android/app/src/main/res/* /tmp/driver-native-res/
+          fi
           rm -rf android
           npx cap add android
           cp /tmp/AndroidManifest.custom.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/java/com/transitsystem/driver
           cp /tmp/driver-native-src/* android/app/src/main/java/com/transitsystem/driver/
+          cp -r /tmp/driver-native-res/* android/app/src/main/res/
 
           has_signing=false
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then

@@ -1,9 +1,12 @@
-const CACHE_NAME = 'ats-student-pwa-v2';
+const CACHE_NAME = 'ats-student-pwa-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/favicon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
 ];
 
 // 1. Install Event: Cache Core App Shell
