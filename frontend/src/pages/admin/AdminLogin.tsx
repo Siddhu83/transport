@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AuthService } from '../../services/AuthService';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import { PageLoader } from '../../components/common/PageLoader';
 
 interface LocationState {
   from?: string;
@@ -76,12 +77,10 @@ export const AdminLogin: React.FC = () => {
 
   if (isCheckingExisting) {
     return (
-      <div className="min-h-screen w-screen bg-[#090d14] text-slate-100 flex items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-3 text-slate-400">
-          <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
-          <span className="text-xs font-medium">Verifying admin session...</span>
-        </div>
-      </div>
+      <PageLoader
+        label="Verifying admin session..."
+        sublabel="Checking Control Tower credentials"
+      />
     );
   }
 
