@@ -1,6 +1,7 @@
 import { ServerResponse } from 'node:http';
 import { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
+import { createRedisOptions } from '../../infrastructure/redis.js';
 import { TelemetryPing } from './telemetry.schemas.js';
 import { VehicleRouteProgress } from '../routes/routes.schemas.js';
 
@@ -62,18 +63,7 @@ export class SSEHub {
 
   private constructor() {
     const isTest = this.isTestEnv();
-    this.subscriberRedis = new Redis(env.REDIS_URL, {
-      maxRetriesPerRequest: 1,
-      enableReadyCheck: false,
-      lazyConnect: true,
-      enableOfflineQueue: false,
-      retryStrategy(times) {
-        if (isTest) {
-          return null; // Stop reconnecting immediately in offline tests when Redis is not running
-        }
-        return Math.min(times * 100, 3000);
-      },
-    });
+    this.subscriberRedis = new Redis(env.REDIS_URL, createRedisOptions(true));
 
     // Suppress unhandled error crash when Redis is offline in test/dev
     this.subscriberRedis.on('error', (err) => {
