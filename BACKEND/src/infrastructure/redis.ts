@@ -1,4 +1,4 @@
-import { Redis } from 'ioredis';
+import { Redis, RedisOptions } from 'ioredis';
 import { env } from '../config/env.js';
 
 const isTest =
@@ -8,18 +8,26 @@ const isTest =
   process.execArgv.includes('--test') ||
   process.argv.includes('--test');
 
-export const redis = new Redis(env.REDIS_URL, {
-  maxRetriesPerRequest: 1, // Fail fast on errors
-  enableReadyCheck: false,
-  lazyConnect: isTest, // Connect immediately in runtime; stay lazy in tests so offline suites never hang
-  enableOfflineQueue: false, // ZERO hanging commands when Redis is down: fail immediately to trigger in-memory fallbacks
-  retryStrategy(times) {
-    if (isTest) {
-      return null; // Stop reconnecting immediately in offline unit tests
-    }
-    return Math.min(times * 100, 3000); // Auto-recover in runtime if Redis restarts transiently
-  },
-});
+/**
+ * Shared ioredis options supporting fast-fail hot path and TLS (rediss://) connections (e.g. Aiven Valkey).
+ */
+export function createRedisOptions(lazyConnect: boolean, redisUrl: string = env.REDIS_URL): RedisOptions {
+  return {
+    maxRetriesPerRequest: 1, // Fail fast on errors
+    enableReadyCheck: false,
+    lazyConnect,
+    enableOfflineQueue: false, // ZERO hanging commands when Redis is down: fail immediately to trigger in-memory fallbacks
+    ...(redisUrl.startsWith('rediss://') ? { tls: { rejectUnauthorized: false } } : {}),
+    retryStrategy(times) {
+      if (isTest) {
+        return null; // Stop reconnecting immediately in offline unit tests
+      }
+      return Math.min(times * 100, 3000); // Auto-recover in runtime if Redis restarts transiently
+    },
+  };
+}
+
+export const redis = new Redis(env.REDIS_URL, createRedisOptions(isTest));
 
 /**
  * Awaits an in-progress Redis handshake (or starts one from 'wait') without hanging offline tests.
