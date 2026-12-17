@@ -26,11 +26,21 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
     request.raw.socket?.setTimeout(0);
     request.raw.socket?.setNoDelay(true);
 
-    // Set SSE Headers (omit HTTP/1.1-only Connection header for HTTP/2 / Cloudflare Tunnel compatibility)
+    const origin = request.headers.origin;
+    const corsHeaders: Record<string, string> = origin
+      ? {
+          'Access-Control-Allow-Origin': origin,
+          'Access-Control-Allow-Credentials': 'true',
+          Vary: 'Origin',
+        }
+      : { 'Access-Control-Allow-Origin': '*' };
+
+    // Set SSE + explicit CORS headers (reply.hijack skips @fastify/cors onSend hooks)
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no', // Disable proxy buffering for sub-second delivery
+      ...corsHeaders,
     });
     res.flushHeaders?.();
 
