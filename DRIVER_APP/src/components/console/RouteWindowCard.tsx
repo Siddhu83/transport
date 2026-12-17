@@ -31,127 +31,50 @@ export const RouteWindowCard: React.FC<RouteWindowCardProps> = ({
 }) => {
   const stops = routeManifest?.stops || [];
   const totalStops = stops.length;
-  const displayRows: DisplayRow[] = [];
+  const clampedActiveIdx = totalStops > 0 ? Math.min(totalStops - 1, Math.max(0, activeStopIndex)) : 0;
+  const startIdx =
+    totalStops <= 3
+      ? 0
+      : clampedActiveIdx === 0
+      ? 0
+      : clampedActiveIdx >= totalStops - 1
+      ? totalStops - 3
+      : clampedActiveIdx - 1;
 
-  if (stops.length > 0) {
-    if (activeStopIndex === 0) {
-      displayRows.push({
-        stopId: stops[0]!.stopId,
-        name: stops[0]!.name,
-        code: stops[0]!.code,
-        stopOrder: 1,
-        hasBus: true,
-        isPassed: false,
-        isTerminus: false,
-        statusText: 'Origin Terminal • Current Stop',
-      });
-      if (stops.length > 1) {
-        displayRows.push({
-          stopId: stops[1]!.stopId,
-          name: stops[1]!.name,
-          code: stops[1]!.code,
-          stopOrder: 2,
-          hasBus: false,
-          isPassed: false,
-          isTerminus: stops.length === 2,
-          statusText: `+${stops[1]!.estimatedMinutesFromStart}m Scheduled`,
-        });
-      }
-      if (stops.length > 2) {
-        displayRows.push({
-          stopId: stops[2]!.stopId,
-          name: stops[2]!.name,
-          code: stops[2]!.code,
-          stopOrder: 3,
-          hasBus: false,
-          isPassed: false,
-          isTerminus: stops.length === 3,
-          statusText: `+${stops[2]!.estimatedMinutesFromStart}m Scheduled`,
-        });
-      }
-    } else if (activeStopIndex >= totalStops - 1) {
-      if (totalStops > 2) {
-        const p2 = stops[totalStops - 3]!;
-        displayRows.push({
-          stopId: p2.stopId,
-          name: p2.name,
-          code: p2.code,
-          stopOrder: p2.stopOrder,
-          hasBus: false,
-          isPassed: true,
-          isTerminus: false,
-          statusText: 'Departed',
-        });
-      }
-      if (totalStops > 1) {
-        const p1 = stops[totalStops - 2]!;
-        displayRows.push({
-          stopId: p1.stopId,
-          name: p1.name,
-          code: p1.code,
-          stopOrder: p1.stopOrder,
-          hasBus: false,
-          isPassed: true,
-          isTerminus: false,
-          statusText: 'Departed',
-        });
-      }
-      const cur = stops[totalStops - 1]!;
-      displayRows.push({
-        stopId: cur.stopId,
-        name: cur.name,
-        code: cur.code,
-        stopOrder: cur.stopOrder,
-        hasBus: true,
-        isPassed: false,
-        isTerminus: true,
-        statusText: 'Route Terminus • Destination Reached',
-      });
-    } else {
-      const prev = stops[activeStopIndex - 1]!;
-      const cur = stops[activeStopIndex]!;
-      const next = stops[activeStopIndex + 1]!;
+  const displayRows: DisplayRow[] = stops.slice(startIdx, startIdx + 3).map((stop, offset) => {
+    const absIdx = startIdx + offset;
+    const hasBus = absIdx === clampedActiveIdx;
+    const isPassed = absIdx < clampedActiveIdx;
+    const isTerminus = absIdx === totalStops - 1 && totalStops > 1;
+    const statusText = hasBus
+      ? absIdx === 0
+        ? 'Origin · Current stop'
+        : isTerminus
+        ? 'Terminus reached'
+        : `Active target · ~${stop.geofenceRadiusMeters}m zone`
+      : isPassed
+      ? 'Departed'
+      : `+${stop.estimatedMinutesFromStart}m scheduled`;
 
-      displayRows.push({
-        stopId: prev.stopId,
-        name: prev.name,
-        code: prev.code,
-        stopOrder: prev.stopOrder,
-        hasBus: false,
-        isPassed: true,
-        isTerminus: false,
-        statusText: 'Departed',
-      });
-      displayRows.push({
-        stopId: cur.stopId,
-        name: cur.name,
-        code: cur.code,
-        stopOrder: cur.stopOrder,
-        hasBus: true,
-        isPassed: false,
-        isTerminus: false,
-        statusText: `Active Geofenced Target • ~${cur.geofenceRadiusMeters}m Zone`,
-      });
-      displayRows.push({
-        stopId: next.stopId,
-        name: next.name,
-        code: next.code,
-        stopOrder: next.stopOrder,
-        hasBus: false,
-        isPassed: false,
-        isTerminus: activeStopIndex + 1 === totalStops - 1,
-        statusText: `+${next.estimatedMinutesFromStart}m Scheduled`,
-      });
-    }
-  }
+    return {
+      stopId: stop.stopId,
+      name: stop.name,
+      code: stop.code,
+      stopOrder: stop.stopOrder,
+      hasBus,
+      isPassed,
+      isTerminus,
+      statusText,
+    };
+  });
 
   return (
     <ConsoleCard
-      title="Route Progress (3-Stop Window)"
+      title="Route progress (3-stop window)"
       icon={<MapPin className="w-3.5 h-3.5 text-blue-400" />}
       headerRight={
-        <span className="font-mono text-[11px] font-semibold text-blue-300 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/25 tabular-nums">
-          Stop {totalStops > 0 ? activeStopIndex + 1 : 0} / {totalStops}
+        <span className="text-[11px] font-semibold text-blue-300 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/25 tabular-nums">
+          Stop {totalStops > 0 ? clampedActiveIdx + 1 : 0} / {totalStops}
         </span>
       }
     >
@@ -167,6 +90,10 @@ export const RouteWindowCard: React.FC<RouteWindowCardProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+        ) : totalStops === 0 ? (
+          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 text-center text-xs text-slate-400">
+            Route stop sequence unavailable offline. Configure a route or reconnect to load stops.
           </div>
         ) : (
           <>

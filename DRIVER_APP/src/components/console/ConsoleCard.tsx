@@ -44,7 +44,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3 px-0.5">
             {title && (
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2 min-w-0">
+              <h2 className="text-xs font-semibold text-slate-300 flex items-center gap-2 min-w-0">
                 {icon && <span className="shrink-0 text-slate-400">{icon}</span>}
                 <span className="truncate">{title}</span>
               </h2>

@@ -1,95 +1,54 @@
 @import "tailwindcss";
 
-/* 
-  GOVERNMENT & PUBLIC TRANSIT UTILITY DESIGN SYSTEM
-  - Authoritative, high-visibility, distraction-free kiosk interface.
-  - Zero neon cyan gradients or vibe-coded glows.
-  - Sharp 1px borders, solid high-contrast backgrounds, tabular figures for telemetry.
+/*
+  CAPTAIN CONSOLE DESIGN SYSTEM
+  - High-contrast dark utility surface tailored for in-cab driving.
+  - Unified Poppins typography with tabular-nums for live metrics.
 */
 
-:root, [data-theme="dark"] {
-  /* Typography Tokens (Unified Poppins across UI & tabular metrics) */
+:root {
   --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
   --font-mono: 'Poppins', system-ui, -apple-system, sans-serif;
 
-  /* Base Surfaces (Solid Deep Slate & Charcoal) */
-  --b1: #0b0f17;          /* base-100: Kiosk background canvas */
-  --b2: #151d2a;          /* base-200: Kiosk panel container */
-  --b3: #1e293b;          /* base-300: Elevated card surface & hover */
-  --bc: #ffffff;          /* base-content: Primary text (Crisp White) */
-  --bc-muted: #cbd5e1;    /* base-content-muted: High contrast secondary text */
-  --bc-subtle: #94a3b8;   /* base-content-subtle: Helper label text */
-  --b-border: #334155;    /* base-border: Crisp 1px panel borders */
+  --b1: #0b0f17;
+  --b2: #151d2a;
+  --b3: #1e293b;
+  --bc: #ffffff;
+  --bc-muted: #cbd5e1;
+  --bc-subtle: #94a3b8;
+  --b-border: #334155;
 
-  /* Transport Primary Tokens (Deep Royal Navy Blue) */
-  --p: #1d4ed8;           /* primary: Transport Blue (600) */
-  --p-hover: #1e40af;     /* primary-hover: Deep Blue (700) */
-  --pc: #ffffff;          /* primary-content: White text */
-  --p-bg: #1e293b;        /* primary-bg container */
-  --p-border: #3b82f6;    /* primary-border */
+  --p: #1d4ed8;
+  --p-hover: #1e40af;
+  --pc: #ffffff;
+  --p-bg: #1e293b;
+  --p-border: #3b82f6;
 
-  /* Transit Safety Green (Duty Online / Active) */
-  --su: #15803d;          /* success: Transit Green (700) */
+  --su: #15803d;
   --suc: #ffffff;
-  --su-bg: #14532d;       /* success-bg */
-  --su-border: #22c55e;   /* success-border */
+  --su-bg: #14532d;
+  --su-border: #22c55e;
 
-  /* Caution Amber (Simulator / Buffered Status) */
-  --wa: #d97706;          /* warning: Caution Amber (600) */
+  --wa: #d97706;
   --wac: #ffffff;
   --wa-bg: #78350f;
   --wa-border: #f59e0b;
 
-  /* Emergency SOS Crimson (Breakdown / Hazard) */
-  --er: #b91c1c;          /* error: Alert Crimson (700) */
+  --er: #b91c1c;
   --erc: #ffffff;
   --er-bg: #7f1d1d;
   --er-border: #ef4444;
 
-  /* Secondary Info Tokens */
-  --s: #475569;           /* secondary: Slate Grey */
+  --s: #475569;
   --sc: #ffffff;
   --s-bg: #1e293b;
   --s-border: #64748b;
 }
 
-[data-theme="light"] {
-  --b1: #f8fafc;
-  --b2: #ffffff;
-  --b3: #f1f5f9;
-  --bc: #0f172a;
-  --bc-muted: #334155;
-  --bc-subtle: #64748b;
-  --b-border: #cbd5e1;
-
-  --p: #1d4ed8;
-  --pc: #ffffff;
-  --p-bg: #eff6ff;
-  --p-border: #93c5fd;
-
-  --su: #15803d;
-  --su-bg: #f0fdf4;
-  --su-border: #86efac;
-
-  --wa: #b45309;
-  --wa-bg: #fffbeb;
-  --wa-border: #fde68a;
-
-  --er: #b91c1c;
-  --er-bg: #fef2f2;
-  --er-border: #fca5a5;
-
-  --s: #475569;
-  --s-bg: #f8fafc;
-  --s-border: #cbd5e1;
-}
-
 @theme {
-  /* Font Family Definitions for Tailwind CSS v4 */
   --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
   --font-mono: 'Poppins', system-ui, -apple-system, sans-serif;
 
-  /* Transit Utility Theme Tokens mapped for Tailwind CSS v4 */
   --color-base-100: var(--b1);
   --color-base-200: var(--b2);
   --color-base-300: var(--b3);
@@ -128,7 +87,7 @@
 @layer base {
   html,
   body {
-    font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
   }
 
   body {
@@ -145,104 +104,23 @@
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
   }
-}
 
-/* Transit Utility Component Layouts */
-@layer components {
-  /* Crisp Sharp-Bordered Containers (No Glass Glow / Blur) */
-  .kiosk-card {
-    background-color: var(--b2);
-    border: 1px solid var(--b-border);
-    color: var(--bc);
-    border-radius: 0.75rem; /* Crisp 12px corners */
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
   }
 
-  .kiosk-card-primary {
-    background-color: var(--b2);
-    border: 2px solid var(--p-border);
-    color: var(--bc);
-    border-radius: 0.75rem;
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
 
-  .kiosk-card-error {
-    background-color: var(--er-bg);
-    border: 2px solid var(--er-border);
-    color: var(--bc);
-    border-radius: 0.75rem;
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.24);
+    border-radius: 9999px;
   }
 
-  /* Utility Buttons */
-  .btn-utility {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-radius: 0.75rem;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
-    cursor: pointer;
-    user-select: none;
-  }
-  .btn-utility:active {
-    transform: scale(0.98);
-  }
-
-  .btn-primary-utility {
-    background-color: var(--p);
-    color: var(--pc);
-    border: 1px solid var(--p-border);
-  }
-  .btn-primary-utility:hover {
-    background-color: var(--p-hover);
-  }
-
-  .btn-success-utility {
-    background-color: var(--su);
-    color: var(--suc);
-    border: 1px solid var(--su-border);
-  }
-
-  .btn-error-utility {
-    background-color: var(--er);
-    color: var(--erc);
-    border: 1px solid var(--er-border);
-  }
-
-  .btn-neutral-utility {
-    background-color: var(--b3);
-    color: var(--bc);
-    border: 1px solid var(--b-border);
-  }
-  .btn-neutral-utility:hover {
-    background-color: #334155;
-  }
-
-  /* Status Badges */
-  .badge-utility {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.25rem 0.75rem;
-    border-radius: 0.5rem;
-    font-weight: 700;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-  }
-  .badge-success-utility {
-    background-color: var(--su-bg);
-    color: #4ade80;
-    border: 1px solid var(--su-border);
-  }
-  .badge-warning-utility {
-    background-color: var(--wa-bg);
-    color: #fbbf24;
-    border: 1px solid var(--wa-border);
-  }
-  .badge-error-utility {
-    background-color: var(--er-bg);
-    color: #f87171;
-    border: 1px solid var(--er-border);
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.45);
   }
 }
