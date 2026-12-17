@@ -30,9 +30,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetPreferences,
 }) => {
   const topPadding = isFullscreen
-    ? 'calc(max(env(safe-area-inset-top, 0px), 3.25rem) + 4rem)'
-    : 'calc(max(env(safe-area-inset-top, 0px), 2.75rem) + 2.5rem)';
-  const bottomPadding = 'calc(max(env(safe-area-inset-bottom, 0px), 0.75rem) + 4.5rem)';
+    ? 'calc(max(env(safe-area-inset-top, 0px), 2rem) + 5rem)'
+    : 'calc(max(env(safe-area-inset-top, 0px), 0.5rem) + 5rem)';
+  const bottomPadding = 'calc(max(env(safe-area-inset-bottom, 0px), 0.75rem) + 4.75rem)';
 
   return (
     <div
@@ -43,111 +43,109 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }}
     >
       <div className="max-w-md mx-auto space-y-4 pb-6">
-        {/* Section 1: Appearance & Display */}
+        {/* Section 1: Display & Appearance */}
         <div className="glass-panel rounded-2xl p-4 border border-theme-border space-y-3 shadow-lg">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-theme-muted">
-            Display & Appearance
+          <h2 className="text-xs font-semibold text-theme-muted">
+            Display & appearance
           </h2>
 
           {/* Theme Toggler */}
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-theme-card-subtle border border-theme-border text-amber-500 dark:text-amber-400">
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-theme-card-subtle border border-theme-border text-amber-500 dark:text-amber-400 shrink-0">
                 {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
               </div>
-              <div>
-                <p className="text-xs font-bold text-theme-main">Visual Theme</p>
-                <p className="text-[10px] text-theme-muted">
-                  {theme === 'dark' ? 'Obsidian Night Mode (Recommended)' : 'Voyager Clean Minimalist Mode'}
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-theme-main">Visual theme</p>
+                <p className="text-[11px] text-theme-muted truncate">
+                  {theme === 'dark' ? 'Dark obsidian canvas' : 'Light daylight map'}
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={onToggleTheme}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-theme-hover hover:opacity-90 text-amber-600 dark:text-amber-300 border border-theme-border transition-colors active:scale-95"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-theme-hover hover:opacity-90 text-amber-600 dark:text-amber-300 border border-theme-border transition-colors active:scale-95 shrink-0 cursor-pointer"
             >
-              {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+              {theme === 'dark' ? 'Dark' : 'Light'}
             </button>
           </div>
 
           {/* Fullscreen Mode */}
-          <div className="flex items-center justify-between pt-2 border-t border-theme-border-subtle">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-theme-card-subtle border border-theme-border text-theme-muted">
+          <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-theme-border-subtle">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-theme-card-subtle border border-theme-border text-theme-muted shrink-0">
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </div>
-              <div>
-                <p className="text-xs font-bold text-theme-main">Full Screen Canvas</p>
-                <p className="text-[10px] text-theme-muted">Immersive edge-to-edge mobile map</p>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-theme-main">Full-screen map</p>
+                <p className="text-[11px] text-theme-muted truncate">Hide browser chrome while tracking</p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={onToggleFullscreen}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-theme-hover hover:opacity-90 text-theme-main border border-theme-border transition-colors active:scale-95"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-theme-hover hover:opacity-90 text-theme-main border border-theme-border transition-colors active:scale-95 shrink-0 cursor-pointer"
             >
               {isFullscreen ? 'Exit' : 'Enable'}
             </button>
           </div>
         </div>
 
-        {/* Section 2: Real-time Telemetry Diagnostics */}
+        {/* Section 2: Live Connection Status */}
         <div className="glass-panel rounded-2xl p-4 border border-theme-border space-y-3 shadow-lg">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-theme-muted font-sans">
-            Stream Diagnostics (Hot Path)
+          <h2 className="text-xs font-semibold text-theme-muted">
+            Live status
           </h2>
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between bg-theme-card-subtle p-2.5 rounded-xl border border-theme-border">
-              <span className="text-theme-muted text-[11px] flex items-center gap-1.5 font-sans">
-                <Radio className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
-                Connection Protocol:
+              <span className="text-theme-muted text-[11px] flex items-center gap-1.5">
+                <Radio className={`w-3.5 h-3.5 ${isConnected ? 'text-emerald-500 dark:text-emerald-400' : 'text-amber-500'}`} />
+                Live updates
               </span>
-              <span className="text-theme-main font-bold">Fastify SSE Stream</span>
-            </div>
-
-            <div className="flex items-center justify-between bg-theme-card-subtle p-2.5 rounded-xl border border-theme-border">
-              <span className="text-theme-muted text-[11px] font-sans">Stream Latency:</span>
-              <span className="text-blue-600 dark:text-blue-400 font-bold tabular-nums">
-                {isConnected ? `${latencyMs ?? 16} ms (Sub-Second)` : streamStatus || 'Reconnecting'}
+              <span className={`font-semibold ${isConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                {isConnected ? 'Connected' : streamStatus || 'Reconnecting'}
               </span>
             </div>
 
             <div className="flex items-center justify-between bg-theme-card-subtle p-2.5 rounded-xl border border-theme-border">
-              <span className="text-theme-muted text-[11px] font-sans">Map Rendering:</span>
-              <span className="text-amber-600 dark:text-amber-400 font-bold">MapLibre WebGL 60 FPS</span>
+              <span className="text-theme-muted text-[11px]">Response latency</span>
+              <span className="text-blue-600 dark:text-blue-400 font-semibold tabular-nums">
+                {isConnected ? (latencyMs != null ? `${latencyMs} ms` : 'Active') : '--'}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Section 3: Reset Preferences & Storage */}
+        {/* Section 3: Local State */}
         <div className="glass-panel rounded-2xl p-4 border border-theme-border space-y-3 shadow-lg">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-theme-muted">
-            Storage & Local State
+          <h2 className="text-xs font-semibold text-theme-muted">
+            Local state
           </h2>
 
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold text-theme-main">Reset App State</p>
-              <p className="text-[10px] text-theme-muted">Clear cached selection and recenter map</p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-theme-main">Reset map view</p>
+              <p className="text-[11px] text-theme-muted">Clear selected bus and recenter camera</p>
             </div>
 
             <button
+              type="button"
               onClick={onResetPreferences}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-500 hover:text-rose-400 bg-rose-500/10 border border-rose-500/20 active:scale-95 cursor-pointer"
+              className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-500 hover:text-rose-400 bg-rose-500/10 border border-rose-500/20 active:scale-95 shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
             </button>
           </div>
         </div>
-        
-        {/* App Footer Info */}
-        <div className="text-center space-y-1 pt-2">
-          <p className="text-[11px] text-theme-muted">ANITS College Transport Management System</p>
-          <p className="text-[10px] text-theme-muted/70">Architecture Compliant • Dual-Plane High-Throughput Engine</p>
-        </div>
+
+        <p className="text-center text-[11px] text-theme-muted pt-1">
+          ANITS Campus Transit
+        </p>
       </div>
     </div>
   );

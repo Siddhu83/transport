@@ -58,66 +58,9 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
         console.warn('Failed to fetch remote route manifest, building local fallback:', err);
       }
 
-      // Dynamic fallback for mock or offline routes
+      // Without a backend manifest, surface the honest empty state rather than fake stops
       if (isMounted) {
-        setManifest({
-          routeId: vehicle.routeId,
-          routeNumber: vehicle.routeName?.split(' ')[0] || 'R-101',
-          name: vehicle.routeName || 'Express Campus Corridor',
-          totalDistanceKm: 14.5,
-          estimatedDurationMinutes: 35,
-          polylineCoordinates: [],
-          stops: [
-            {
-              id: 'fallback-1',
-              stopId: 'stop-1',
-              name: 'Tagarapuvalasa Main Gate',
-              code: 'STOP-101',
-              stopOrder: 1,
-              latitude: 17.9045,
-              longitude: 83.4215,
-              estimatedMinutesFromStart: 0,
-              distanceFromOriginKm: 0.0,
-              geofenceRadiusMeters: 50,
-            },
-            {
-              id: 'fallback-2',
-              stopId: 'stop-2',
-              name: 'Tagarapuvalasa Junction',
-              code: 'STOP-102',
-              stopOrder: 2,
-              latitude: 17.912,
-              longitude: 83.428,
-              estimatedMinutesFromStart: 8,
-              distanceFromOriginKm: 3.8,
-              geofenceRadiusMeters: 50,
-            },
-            {
-              id: 'fallback-3',
-              stopId: 'stop-3',
-              name: 'Anandapuram Toll Gate',
-              code: 'STOP-103',
-              stopOrder: 3,
-              latitude: 17.925,
-              longitude: 83.442,
-              estimatedMinutesFromStart: 20,
-              distanceFromOriginKm: 9.2,
-              geofenceRadiusMeters: 50,
-            },
-            {
-              id: 'fallback-4',
-              stopId: 'stop-4',
-              name: 'ANITS Central Campus Terminal',
-              code: 'STOP-104',
-              stopOrder: 4,
-              latitude: 17.935,
-              longitude: 83.456,
-              estimatedMinutesFromStart: 35,
-              distanceFromOriginKm: 14.5,
-              geofenceRadiusMeters: 60,
-            },
-          ],
-        });
+        setManifest(null);
         setLoadingManifest(false);
       }
     };
@@ -179,7 +122,7 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
   // Active Stop Name synced with live geofence engine
   const activeStopName = currentStop?.name
     || (manifest?.stops && manifest.stops.length > 0 ? manifest.stops[Math.min(1, manifest.stops.length - 1)]?.name : null)
-    || 'Tagarapuvalasa Junction';
+    || 'Next corridor stop';
 
   return (
     <div
@@ -235,9 +178,9 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                   {isEmergency ? (
                     <>
                       <div className="text-sm font-semibold text-rose-500 dark:text-rose-400 leading-tight">
-                        Relief sent
+                        SOS active
                       </div>
-                      <div className="text-[11px] text-theme-muted">~6 min ETA</div>
+                      <div className="text-[11px] text-theme-muted">Relief requested</div>
                     </>
                   ) : isDetour ? (
                     <>
@@ -269,11 +212,11 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setIsExpanded(!isExpanded)}
-                    className="p-1.5 rounded-lg bg-theme-card-subtle text-theme-muted hover:text-theme-main hover:bg-theme-hover border border-theme-border transition-colors duration-150 cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-theme-card-subtle text-theme-muted hover:text-theme-main hover:bg-theme-hover border border-theme-border flex items-center justify-center transition-colors duration-150 cursor-pointer"
                     title={isExpanded ? 'Collapse details' : 'Expand details'}
                     aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
                   >
@@ -282,7 +225,7 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="p-1.5 rounded-lg bg-theme-card-subtle text-theme-muted hover:text-theme-main hover:bg-theme-hover border border-theme-border transition-colors duration-150 cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-theme-card-subtle text-theme-muted hover:text-theme-main hover:bg-theme-hover border border-theme-border flex items-center justify-center transition-colors duration-150 cursor-pointer"
                     title="Close"
                     aria-label="Close bus details"
                   >
@@ -294,29 +237,19 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
 
             {/* Emergency Breakdown Banner */}
             {isEmergency && (
-              <div className="p-3 rounded-xl bg-rose-500/8 border border-rose-500/25 space-y-2">
+              <div className="p-3 rounded-xl bg-rose-500/8 border border-rose-500/25 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-rose-500 dark:text-rose-400 flex items-center gap-1.5">
                     <ShieldAlert className="w-4 h-4 shrink-0" />
-                    Emergency rerouting active
+                    Emergency breakdown active
                   </span>
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-500 dark:text-rose-300">
                     SOS open
                   </span>
                 </div>
                 <p className="text-xs text-theme-muted leading-relaxed">
-                  Bus pulled over for a mechanical issue. Relief bus AP 39 TE 2045 has been assigned by dispatch.
+                  Transport dispatch has been alerted and is coordinating nearby relief coverage for this corridor.
                 </p>
-                <div className="pt-2 border-t border-rose-500/15 flex items-center justify-between text-xs">
-                  <div>
-                    <span className="text-[11px] text-theme-muted block">Replacement bus</span>
-                    <span className="font-semibold text-theme-main">AP 39 TE 2045</span>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <span className="text-[11px] text-theme-muted block">Estimated arrival</span>
-                    <span className="font-semibold text-blue-600 dark:text-blue-400">~6 min</span>
-                  </div>
-                </div>
               </div>
             )}
 
@@ -401,11 +334,11 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
             {(() => {
               const isSub = Boolean(vehicle.isDelegated);
               const displayDriverName = isSub
-                ? (vehicle.delegateName || vehicle.driverName || 'Relief Driver')
-                : (vehicle.driverName || 'Driver Ramesh K.');
+                ? (vehicle.delegateName || vehicle.driverName || 'Relief driver')
+                : (vehicle.driverName || 'Route driver');
               const displayDriverPhone = isSub
-                ? (vehicle.delegatePhone || vehicle.driverPhone || '+91 98765 43210')
-                : (vehicle.driverPhone || '+91 98480 00000');
+                ? (vehicle.delegatePhone || vehicle.driverPhone || null)
+                : (vehicle.driverPhone || null);
               const driverInitials = displayDriverName
                 .split(' ')
                 .map((n) => n[0])
@@ -417,7 +350,7 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
               return (
                 <div className="pt-2.5 border-t border-theme-border-subtle flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-theme-card-subtle border border-theme-border flex items-center justify-center font-semibold text-xs text-theme-main shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-theme-card-subtle border border-theme-border flex items-center justify-center font-semibold text-xs text-theme-main shrink-0">
                       {driverInitials}
                     </div>
                     <div className="min-w-0">
@@ -430,7 +363,7 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                         )}
                       </p>
                       <p className="text-[11px] text-theme-muted">
-                        {isSub ? 'Relief driver on duty' : 'Assigned route driver'}
+                        {isSub ? 'Relief driver on duty' : displayDriverPhone ? 'Assigned route driver' : 'Driver contact unlisted'}
                       </p>
                     </div>
                   </div>
@@ -438,20 +371,20 @@ export const RideStatusSheet: React.FC<RideStatusSheetProps> = ({
                   {isEmergency ? (
                     <a
                       href="tel:18004255555"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-xs font-semibold transition-colors duration-150 shrink-0"
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-xs font-semibold transition-colors duration-150 shrink-0"
                     >
                       <LifeBuoy className="w-3.5 h-3.5" />
                       <span>Helpline</span>
                     </a>
-                  ) : (
+                  ) : displayDriverPhone ? (
                     <a
                       href={`tel:${displayDriverPhone.replace(/\s+/g, '')}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-theme-card-subtle hover:bg-theme-hover text-blue-600 dark:text-blue-400 border border-theme-border text-xs font-semibold transition-colors duration-150 shrink-0"
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-theme-card-subtle hover:bg-theme-hover text-blue-600 dark:text-blue-400 border border-theme-border text-xs font-semibold transition-colors duration-150 shrink-0"
                     >
                       <Phone className="w-3.5 h-3.5" />
                       <span>{isSub ? 'Call substitute' : 'Call driver'}</span>
                     </a>
-                  )}
+                  ) : null}
                 </div>
               );
             })()}

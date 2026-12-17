@@ -167,9 +167,63 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
     setRecenterTrigger((prev) => prev + 1);
   };
 
+  const showDropdown =
+    activeTab === 'home' &&
+    (isSearching || (showFleetList && interpolatedGeoJson.features.length > 0));
+
+  const dropdownContent = showDropdown ? (
+    <div className="glass-panel border border-theme-border rounded-2xl p-2 shadow-2xl backdrop-blur-xl space-y-1 max-h-60 overflow-y-auto">
+      {dropdownVehicles.length > 0 ? (
+        dropdownVehicles.map((f) => {
+          const p = f.properties;
+          return (
+            <button
+              key={p.busId}
+              type="button"
+              onClick={() => handleSelectBus(p as VehicleFeatureProperties)}
+              className="w-full min-h-[44px] text-left p-2.5 rounded-xl hover:bg-theme-hover flex items-center justify-between text-xs transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                  <Bus className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="font-semibold text-theme-main block truncate">
+                    {p.plateNumber || `BUS-${p.busId.slice(0, 4)}`}
+                  </span>
+                  <span className="text-[11px] text-theme-muted block truncate">
+                    {p.routeName || 'Campus corridor'}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold bg-blue-500/10 px-2 py-0.5 rounded-md tabular-nums shrink-0">
+                {Math.round(p.speed ?? 0)} km/h
+              </span>
+            </button>
+          );
+        })
+      ) : (
+        <div className="p-4 text-center text-xs text-theme-muted">
+          No active buses matching &ldquo;{searchQuery}&rdquo;
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <div className="relative w-screen h-screen overflow-hidden select-none bg-theme-canvas text-theme-main font-sans">
-      {/* 1. Mobile Header (Dynamic Search / Greeting / In-Ride Mode) */}
+      {showDropdown && (
+        <div
+          aria-hidden="true"
+          onClick={() => {
+            setShowFleetList(false);
+            setSearchQuery('');
+          }}
+          className="fixed inset-0 z-20"
+        />
+      )}
+
+      {/* 1. Mobile Header & Docked Search/Fleet Dropdown */}
       <MobileHeader
         activeTab={activeTab}
         searchQuery={searchQuery}
@@ -189,6 +243,7 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
         totalBusesCount={interpolatedGeoJson.features.length}
         isFullscreen={isFullscreen}
         onToggleFleetList={() => setShowFleetList((prev) => !prev)}
+        dropdownContent={dropdownContent}
       />
 
       {/* Floating Location / Warning Toast Notification (Glassmorphism & z-50 forward) */}
@@ -213,48 +268,6 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
         </div>
       )}
 
-      {/* Search Results / Active Fleet Dropdown List (If search query or fleet toggle active in Home mode) */}
-      {activeTab === 'home' && (isSearching || (showFleetList && interpolatedGeoJson.features.length > 0)) && (
-        <div
-          className="fixed left-4 right-4 z-40 max-w-md mx-auto glass-panel border border-theme-border rounded-2xl p-2 shadow-2xl backdrop-blur-xl space-y-1 max-h-60 overflow-y-auto animate-fade-in"
-          style={{ top: 'calc(var(--safe-top) + 8.5rem)' }}
-        >
-          {dropdownVehicles.length > 0 ? (
-            dropdownVehicles.map((f) => {
-              const p = f.properties;
-              return (
-                <button
-                  key={p.busId}
-                  onClick={() => handleSelectBus(p as VehicleFeatureProperties)}
-                  className="w-full text-left p-2.5 rounded-xl hover:bg-theme-hover flex items-center justify-between text-xs transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                      <Bus className="w-3.5 h-3.5" />
-                    </div>
-                    <div>
-                      <span className="font-extrabold text-theme-main block">
-                        {p.plateNumber || `BUS-${p.busId.slice(0, 4)}`}
-                      </span>
-                      <span className="text-[10px] text-theme-muted">
-                        {p.routeName || 'Campus Corridor'}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold bg-blue-500/10 px-2 py-0.5 rounded">
-                    {p.speed ?? 0} km/h
-                  </span>
-                </button>
-              );
-            })
-          ) : (
-            <div className="p-4 text-center text-xs text-theme-muted">
-              No active buses matching "{searchQuery}"
-            </div>
-          )}
-        </div>
-      )}
-
       {/* 2. Full-Bleed MapLibre WebGL Canvas (Underlying Base Layer) */}
       <div className="absolute inset-0 w-full h-full z-0">
         <FleetCanvas
@@ -264,7 +277,6 @@ const StudentTransitShell: React.FC<StudentTransitShellProps> = ({ theme, onTogg
           latencyMs={latencyMs}
           streamStatus={streamStatus}
           theme={theme}
-          hideDropdown={true} // Clean mobile canvas without desktop dropdowns
           hideControls={activeTab === 'settings'}
           recenterTrigger={recenterTrigger}
           onRecenter={() => setRecenterTrigger((prev) => prev + 1)}

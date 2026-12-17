@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { AlertCircle, Locate, Plus, Minus, RotateCcw, X } from 'lucide-react';
 import { ThinkingOrb } from 'thinking-orbs';
-import { FleetDropdown } from './FleetDropdown';
 import { VehicleRouteProgress } from '../../types/route';
 import { registerBusArrowIcons, withBusMarkerVisuals } from '../../utils/busMarker';
 
@@ -37,7 +36,6 @@ export interface FleetCanvasProps {
   latencyMs?: number | null;
   streamStatus?: string;
   theme?: 'dark' | 'light';
-  hideDropdown?: boolean;
   hideControls?: boolean;
   recenterTrigger?: number;
   onRecenter?: () => void;
@@ -84,7 +82,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
   center = getCachedCenter(),
   zoom = DEFAULT_ZOOM,
   theme = 'dark',
-  hideDropdown = false,
   hideControls = false,
   recenterTrigger,
   onRecenter,
@@ -495,17 +492,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     }
   }, [selectedBusId, recenterTrigger, isLoaded]);
 
-  const handleBusDropdownSelect = (busId: string | null) => {
-    if (!busId) {
-      if (onVehicleSelect) onVehicleSelect(null);
-      return;
-    }
-    const feature = geoJsonData?.features.find((f) => f.properties.busId === busId);
-    if (feature) {
-      if (onVehicleSelect) onVehicleSelect(feature.properties);
-    }
-  };
-
   const handleLocateClick = () => {
     const known = userLocationRef.current || userLocation || getCachedUserCoords();
     if (known && mapRef.current) {
@@ -581,11 +567,11 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
               theme={theme === 'light' ? 'light' : 'dark'}
               color="#f59e0b"
             />
-            <p className="text-xs tracking-wider uppercase font-sans font-bold text-theme-main mt-1">
-              Initializing WebGL Vector Canvas...
+            <p className="text-xs font-semibold text-theme-main mt-1">
+              Loading live fleet map...
             </p>
-            <span className="text-[10px] text-theme-muted font-mono">
-              Connecting Real-Time Telemetry Engine
+            <span className="text-[11px] text-theme-muted">
+              Connecting telemetry updates
             </span>
           </div>
         </div>
@@ -621,17 +607,6 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         </div>
       )}
 
-      {/* Map Top Status HUD & Target Bus Selector (Hidden in Mobile View) */}
-      {!hideDropdown && geoJsonData && (
-        <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-3 pointer-events-auto">
-          <FleetDropdown
-            geoJsonData={geoJsonData}
-            selectedBusId={selectedBusId ?? null}
-            onSelectBus={handleBusDropdownSelect}
-          />
-        </div>
-      )}
-
       {/* Floating Map Action Controls Stack (Repositioned away from Header & Nav) */}
       {!hideControls && (
         <div
@@ -646,7 +621,8 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           <button
             onClick={handleRecenterClick}
             title={selectedBusId ? 'Recenter on Selected Bus' : 'Recenter Map'}
-            className="flex items-center justify-center w-10 h-10 rounded-2xl glass-panel text-theme-main hover:text-amber-500 hover:bg-theme-hover border border-theme-border shadow-lg backdrop-blur-xl transition-all active:scale-95 cursor-pointer"
+            aria-label={selectedBusId ? 'Recenter on Selected Bus' : 'Recenter Map'}
+            className="flex items-center justify-center w-11 h-11 rounded-2xl glass-panel text-theme-main hover:text-amber-500 hover:bg-theme-hover border border-theme-border shadow-lg backdrop-blur-xl transition-all active:scale-95 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4 text-amber-500 dark:text-amber-400" />
           </button>
@@ -655,9 +631,10 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           <button
             onClick={handleLocateClick}
             title="Center on My Location (GPS)"
-            className={`flex items-center justify-center w-10 h-10 rounded-2xl glass-panel transition-all active:scale-95 cursor-pointer shadow-lg backdrop-blur-xl border border-theme-border ${
+            aria-label="Center on My Location (GPS)"
+            className={`flex items-center justify-center w-11 h-11 rounded-2xl glass-panel transition-all active:scale-95 cursor-pointer shadow-lg backdrop-blur-xl border border-theme-border ${
               isLocating
-                ? 'text-amber-500 animate-spin border-amber-500/50'
+                ? 'text-amber-500 animate-pulse border-amber-500/50'
                 : userLocation
                 ? 'text-amber-500 border-amber-500/40 bg-amber-500/10'
                 : 'text-theme-muted hover:text-amber-500 hover:bg-theme-hover'
@@ -671,14 +648,16 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
             <button
               onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
               title="Zoom In"
-              className="flex items-center justify-center w-10 h-9 text-theme-muted hover:text-theme-main hover:bg-theme-hover transition-all active:scale-95 cursor-pointer"
+              aria-label="Zoom In"
+              className="flex items-center justify-center w-11 h-11 text-theme-muted hover:text-theme-main hover:bg-theme-hover transition-all active:scale-95 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>
             <button
               onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
               title="Zoom Out"
-              className="flex items-center justify-center w-10 h-9 text-theme-muted hover:text-theme-main hover:bg-theme-hover transition-all active:scale-95 cursor-pointer"
+              aria-label="Zoom Out"
+              className="flex items-center justify-center w-11 h-11 text-theme-muted hover:text-theme-main hover:bg-theme-hover transition-all active:scale-95 cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>

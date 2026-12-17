@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, MapPin, Bus, AlertTriangle, Flag } from 'lucide-react';
-import { RouteManifest, VehicleRouteProgress, SlidingStopWindow, StopProgressStatus } from '../../types/route';
+import { RouteManifest, VehicleRouteProgress } from '../../types/route';
 
 interface LinearRouteManifestProps {
   manifest: RouteManifest | null;
@@ -33,110 +33,13 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
     return (
       <div className="bg-theme-card-subtle rounded-2xl p-4 border border-theme-border text-center text-xs text-theme-muted">
         <MapPin className="w-5 h-5 mx-auto text-theme-muted mb-1 opacity-60" />
-        No active route manifest available.
+        Route stops unavailable.
       </div>
     );
   }
 
   const stops = manifest.stops;
   const totalStopsCount = stops.length;
-
-  // Resolve 3-stop sliding window: either from backend SSE progress.window or computed locally
-  let window: SlidingStopWindow;
-
-  if (progress?.window) {
-    window = progress.window;
-  } else {
-    // Derive window based on targetIndex
-    const targetIndex = progress?.currentStopOrder ? Math.min(totalStopsCount - 1, progress.currentStopOrder) : 0;
-    const currentStatus: StopProgressStatus = 'EN_ROUTE';
-    const distanceMeters = undefined;
-    const etaSeconds = undefined;
-
-    if (targetIndex === 0) {
-      window = {
-        busPosition: 'TOP',
-        previousStop: null,
-        currentStop: {
-          stopId: stops[0]!.stopId,
-          name: stops[0]!.name,
-          code: stops[0]!.code,
-          stopOrder: stops[0]!.stopOrder,
-          status: currentStatus,
-          distanceMeters,
-          etaSeconds,
-          isOrigin: true,
-        },
-        nextStop: totalStopsCount > 1 ? {
-          stopId: stops[1]!.stopId,
-          name: stops[1]!.name,
-          code: stops[1]!.code,
-          stopOrder: stops[1]!.stopOrder,
-          status: 'UPCOMING',
-          isTerminus: totalStopsCount === 2,
-        } : null,
-        totalStopsCount,
-      };
-    } else if (targetIndex >= totalStopsCount - 1) {
-      window = {
-        busPosition: 'BOTTOM',
-        previousStop: totalStopsCount > 1 ? {
-          stopId: stops[totalStopsCount - 2]!.stopId,
-          name: stops[totalStopsCount - 2]!.name,
-          code: stops[totalStopsCount - 2]!.code,
-          stopOrder: stops[totalStopsCount - 2]!.stopOrder,
-          status: 'DEPARTED',
-          isOrigin: totalStopsCount - 2 === 0,
-        } : null,
-        currentStop: {
-          stopId: stops[totalStopsCount - 1]!.stopId,
-          name: stops[totalStopsCount - 1]!.name,
-          code: stops[totalStopsCount - 1]!.code,
-          stopOrder: stops[totalStopsCount - 1]!.stopOrder,
-          status: currentStatus,
-          distanceMeters,
-          etaSeconds: 0,
-          isTerminus: true,
-        },
-        nextStop: null,
-        totalStopsCount,
-      };
-    } else {
-      const prevIdx = Math.max(0, targetIndex - 1);
-      const nextIdx = targetIndex + 1 < totalStopsCount ? targetIndex + 1 : null;
-
-      window = {
-        busPosition: 'MIDDLE',
-        previousStop: {
-          stopId: stops[prevIdx]!.stopId,
-          name: stops[prevIdx]!.name,
-          code: stops[prevIdx]!.code,
-          stopOrder: stops[prevIdx]!.stopOrder,
-          status: 'DEPARTED',
-          isOrigin: prevIdx === 0,
-        },
-        currentStop: {
-          stopId: stops[targetIndex]!.stopId,
-          name: stops[targetIndex]!.name,
-          code: stops[targetIndex]!.code,
-          stopOrder: stops[targetIndex]!.stopOrder,
-          status: currentStatus,
-          distanceMeters,
-          etaSeconds,
-          isTerminus: targetIndex === totalStopsCount - 1,
-        },
-        nextStop: nextIdx !== null ? {
-          stopId: stops[nextIdx]!.stopId,
-          name: stops[nextIdx]!.name,
-          code: stops[nextIdx]!.code,
-          stopOrder: stops[nextIdx]!.stopOrder,
-          status: 'UPCOMING',
-          isTerminus: nextIdx === totalStopsCount - 1,
-        } : null,
-        totalStopsCount,
-      };
-    }
-  }
 
   interface DisplayRow {
     stopId: string;
@@ -149,97 +52,94 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
     distanceMeters?: number;
     etaSeconds?: number;
     isTerminus?: boolean;
-    isOrigin?: boolean;
   }
 
-  const rows: DisplayRow[] = [];
+  let currentOrder = 1;
+  let rows: DisplayRow[] = [];
 
-  if (window.busPosition === 'TOP') {
-    // Current is Top
-    rows.push({
-      ...window.currentStop,
-      role: 'CURRENT',
-      hasBus: true,
-    });
-    if (window.nextStop) {
-      rows.push({
-        ...window.nextStop,
-        role: 'NEXT',
-        hasBus: false,
-      });
-      const subIdx = window.nextStop.stopOrder;
-      if (subIdx < stops.length) {
-        rows.push({
-          stopId: stops[subIdx]!.stopId,
-          name: stops[subIdx]!.name,
-          code: stops[subIdx]!.code,
-          stopOrder: stops[subIdx]!.stopOrder,
-          role: 'NEXT',
-          hasBus: false,
-          status: 'UPCOMING',
-          isTerminus: subIdx === stops.length - 1,
-        });
+  if (progress?.window) {
+    const win = progress.window;
+    currentOrder = win.currentStop.stopOrder;
+    if (win.busPosition === 'TOP') {
+      rows.push({ ...win.currentStop, role: 'CURRENT', hasBus: true });
+      if (win.nextStop) {
+        rows.push({ ...win.nextStop, role: 'NEXT', hasBus: false });
+        const nextIdx = win.nextStop.stopOrder;
+        if (nextIdx < stops.length) {
+          rows.push({
+            stopId: stops[nextIdx]!.stopId,
+            name: stops[nextIdx]!.name,
+            code: stops[nextIdx]!.code,
+            stopOrder: stops[nextIdx]!.stopOrder,
+            role: 'NEXT',
+            hasBus: false,
+            status: 'UPCOMING',
+            isTerminus: nextIdx === totalStopsCount - 1,
+          });
+        }
       }
-    }
-  } else if (window.busPosition === 'BOTTOM') {
-    // Current is Bottom
-    if (window.previousStop) {
-      const prevPrevIdx = window.previousStop.stopOrder - 2;
-      if (prevPrevIdx >= 0 && prevPrevIdx < stops.length) {
-        rows.push({
-          stopId: stops[prevPrevIdx]!.stopId,
-          name: stops[prevPrevIdx]!.name,
-          code: stops[prevPrevIdx]!.code,
-          stopOrder: stops[prevPrevIdx]!.stopOrder,
-          role: 'PREVIOUS',
-          hasBus: false,
-          status: 'DEPARTED',
-          isOrigin: prevPrevIdx === 0,
-        });
+    } else if (win.busPosition === 'BOTTOM') {
+      if (win.previousStop) {
+        const prevPrevIdx = win.previousStop.stopOrder - 2;
+        if (prevPrevIdx >= 0 && prevPrevIdx < stops.length) {
+          rows.push({
+            stopId: stops[prevPrevIdx]!.stopId,
+            name: stops[prevPrevIdx]!.name,
+            code: stops[prevPrevIdx]!.code,
+            stopOrder: stops[prevPrevIdx]!.stopOrder,
+            role: 'PREVIOUS',
+            hasBus: false,
+            status: 'DEPARTED',
+          });
+        }
+        rows.push({ ...win.previousStop, role: 'PREVIOUS', hasBus: false });
       }
-      rows.push({
-        ...window.previousStop,
-        role: 'PREVIOUS',
-        hasBus: false,
-      });
+      rows.push({ ...win.currentStop, role: 'CURRENT', hasBus: true });
+    } else {
+      if (win.previousStop) rows.push({ ...win.previousStop, role: 'PREVIOUS', hasBus: false });
+      rows.push({ ...win.currentStop, role: 'CURRENT', hasBus: true });
+      if (win.nextStop) rows.push({ ...win.nextStop, role: 'NEXT', hasBus: false });
     }
-    rows.push({
-      ...window.currentStop,
-      role: 'CURRENT',
-      hasBus: true,
-    });
   } else {
-    // Current is Middle
-    if (window.previousStop) {
-      rows.push({
-        ...window.previousStop,
-        role: 'PREVIOUS',
-        hasBus: false,
-      });
-    }
-    rows.push({
-      ...window.currentStop,
-      role: 'CURRENT',
-      hasBus: true,
+    const activeIdx = progress?.currentStopOrder
+      ? Math.min(totalStopsCount - 1, Math.max(0, progress.currentStopOrder))
+      : 0;
+    const startIdx =
+      totalStopsCount <= 3
+        ? 0
+        : activeIdx === 0
+        ? 0
+        : activeIdx >= totalStopsCount - 1
+        ? totalStopsCount - 3
+        : activeIdx - 1;
+    currentOrder = stops[activeIdx]!.stopOrder;
+
+    rows = stops.slice(startIdx, startIdx + 3).map((s, offset) => {
+      const idx = startIdx + offset;
+      const role: DisplayRow['role'] =
+        idx < activeIdx ? 'PREVIOUS' : idx === activeIdx ? 'CURRENT' : 'NEXT';
+      return {
+        stopId: s.stopId,
+        name: s.name,
+        code: s.code,
+        stopOrder: s.stopOrder,
+        role,
+        hasBus: role === 'CURRENT',
+        status: role === 'PREVIOUS' ? 'DEPARTED' : role === 'CURRENT' ? 'EN_ROUTE' : 'UPCOMING',
+        isTerminus: idx === totalStopsCount - 1,
+      };
     });
-    if (window.nextStop) {
-      rows.push({
-        ...window.nextStop,
-        role: 'NEXT',
-        hasBus: false,
-      });
-    }
   }
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-theme-muted px-1">
+      <div className="flex items-center justify-between text-[11px] font-semibold text-theme-muted px-1">
         <span className="flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-          <span>Linear Corridor Window (3 Stops)</span>
+          <span>Upcoming stops</span>
         </span>
-        <span className="text-blue-600 dark:text-blue-400 font-mono text-[9px] bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
-          Stop {window.currentStop.stopOrder} of {totalStopsCount}
+        <span className="text-blue-600 dark:text-blue-400 text-[11px] bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/20 tabular-nums">
+          Stop {currentOrder} of {totalStopsCount}
         </span>
       </div>
 
@@ -277,8 +177,8 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
                     <div
                       className={`w-7 h-7 rounded-full flex items-center justify-center shadow-md border transition-transform ${
                         isEmergency
-                          ? 'bg-rose-600 text-white border-rose-300 shadow-rose-950/60 animate-bounce'
-                          : 'bg-blue-600 text-white border-white dark:border-slate-900 shadow-blue-500/50 scale-105'
+                          ? 'bg-rose-600 text-white border-rose-300 ring-2 ring-rose-400/50'
+                          : 'bg-blue-600 text-white border-white dark:border-slate-900 scale-105'
                       }`}
                       title="Bus Current Location"
                     >
@@ -305,7 +205,7 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
                     <span
                       className={`truncate text-xs ${
                         isCurrent
-                          ? 'font-extrabold text-theme-main'
+                          ? 'font-semibold text-theme-main'
                           : isPrevious
                           ? 'font-medium text-theme-muted line-through opacity-70'
                           : 'font-medium text-theme-muted'
@@ -313,14 +213,9 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
                     >
                       {row.name}
                     </span>
-                    {isCurrent && (
-                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                        TARGET
-                      </span>
-                    )}
                   </div>
-                  <span className="text-[10px] text-theme-muted/80 block mt-0.5 font-mono">
-                    {row.code} • {isCurrent ? 'Active Corridor Stop' : isPrevious ? 'Completed' : 'Upcoming'}
+                  <span className="text-[11px] text-theme-muted/80 block mt-0.5 tabular-nums">
+                    {row.code} · {isCurrent ? 'Current target' : isPrevious ? 'Passed' : 'Upcoming'}
                   </span>
                 </div>
 

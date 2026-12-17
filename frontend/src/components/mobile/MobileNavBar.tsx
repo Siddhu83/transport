@@ -16,7 +16,7 @@ export const MobileNavBar: React.FC<MobileNavBarProps> = ({
 }) => {
   const tabs = [
     { id: 'home' as const, label: 'Home', icon: Home },
-    { id: 'mybus' as const, label: 'My Bus', icon: Bus, badge: hasActiveBus },
+    { id: 'mybus' as const, label: 'My Bus', icon: Bus },
     { id: 'settings' as const, label: 'Settings', icon: Settings },
   ];
 
@@ -42,19 +42,19 @@ export const MobileNavBar: React.FC<MobileNavBarProps> = ({
               style={{ minHeight: '52px' }}
               aria-current={isActive ? 'page' : undefined}
             >
-              {/* Luminous Top Bar on Active Tab */}
+              {/* Active Tab Top Indicator */}
               {isActive && (
                 <div className="absolute -top-2 left-1/2 -translate-x-1/2 flex flex-col items-center">
-                  <span className="w-8 h-1 bg-amber-500 rounded-full shadow-[0_0_6px_rgba(245,158,11,0.5)]" />
+                  <span className="w-8 h-1 bg-amber-500 rounded-full" />
                 </div>
               )}
 
-              {/* Icon Container with Scale Animation */}
+              {/* Icon */}
               <div className="relative">
                 <Icon
                   className={`w-4 h-4 transition-transform duration-200 ${
                     isActive
-                      ? 'text-amber-500 dark:text-amber-400 scale-115 stroke-[2.5]'
+                      ? 'text-amber-500 dark:text-amber-400 scale-105 stroke-[2.25]'
                       : 'text-theme-muted stroke-[1.8]'
                   }`}
                 />
