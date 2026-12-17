@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { buildApp } from '../../../app.js';
-import { redis } from '../../../infrastructure/redis.js';
+import { redis, createRedisOptions } from '../../../infrastructure/redis.js';
 import { sseHub } from '../sseHub.js';
 import { Role } from '@prisma/client';
 
@@ -37,56 +37,72 @@ describe('Real-Time Server-Sent Events (SSE) Stream Integration Tests', () => {
 
   test('GET /api/v1/telemetry/stream connects and receives SSE heartbeat and fleet snapshot frames', async () => {
     return new Promise<void>((resolve, reject) => {
-      const req = http.get(`http://127.0.0.1:${testPort}/api/v1/telemetry/stream`, async (res) => {
-        assert.equal(res.statusCode, 200);
-        assert.equal(res.headers['content-type'], 'text/event-stream');
+      let settled = false;
+      const req = http.get(
+        `http://127.0.0.1:${testPort}/api/v1/telemetry/stream`,
+        { headers: { origin: 'https://anits-transport.pages.dev' } },
+        async (res) => {
+          assert.equal(res.statusCode, 200);
+          assert.equal(res.headers['content-type'], 'text/event-stream');
+          assert.equal(res.headers['access-control-allow-origin'], 'https://anits-transport.pages.dev');
+          assert.equal(res.headers['access-control-allow-credentials'], 'true');
 
-        let dataBuffer = '';
+          let dataBuffer = '';
 
-        res.on('data', (chunk) => {
-          dataBuffer += chunk.toString();
+          res.on('data', (chunk) => {
+            dataBuffer += chunk.toString();
 
-          // Verify initial heartbeat frame
-          if (dataBuffer.includes(': heartbeat') && !dataBuffer.includes('fleet-snapshot')) {
-            // Now emit a telemetry ping to trigger 500ms snapshot flush
-            app.inject({
-              method: 'POST',
-              url: '/api/v1/telemetry/ping',
-              headers: { authorization: `Bearer ${driverToken}` },
-              payload: {
-                busId: testBusId,
-                routeId: testRouteId,
-                latitude: 17.4435,
-                longitude: 78.3489,
-                speed: 40,
-                heading: 120,
-                accuracy: 5,
-                timestamp: Date.now(),
-              },
-            });
-          }
+            // Verify initial heartbeat frame
+            if (dataBuffer.includes(': heartbeat') && !dataBuffer.includes('fleet-snapshot')) {
+              // Now emit a telemetry ping to trigger 500ms snapshot flush
+              app.inject({
+                method: 'POST',
+                url: '/api/v1/telemetry/ping',
+                headers: { authorization: `Bearer ${driverToken}` },
+                payload: {
+                  busId: testBusId,
+                  routeId: testRouteId,
+                  latitude: 17.4435,
+                  longitude: 78.3489,
+                  speed: 40,
+                  heading: 120,
+                  accuracy: 5,
+                  timestamp: Date.now(),
+                },
+              });
+            }
 
-          // Verify fleet-snapshot frame
-          if (dataBuffer.includes('event: fleet-snapshot')) {
-            const lines = dataBuffer.split('\n');
-            const dataLine = lines.find((l) => l.startsWith('data: '));
-            assert.ok(dataLine);
+            // Verify fleet-snapshot frame
+            if (dataBuffer.includes('event: fleet-snapshot') && !settled) {
+              settled = true;
+              const lines = dataBuffer.split('\n');
+              const dataLine = lines.find((l) => l.startsWith('data: '));
+              assert.ok(dataLine);
 
-            const featureCollection = JSON.parse(dataLine.replace('data: ', ''));
-            assert.equal(featureCollection.type, 'FeatureCollection');
-            assert.ok(Array.isArray(featureCollection.features));
-            assert.equal(featureCollection.features.length, 1);
-            assert.equal(featureCollection.features[0].properties.busId, testBusId);
+              const featureCollection = JSON.parse(dataLine.replace('data: ', ''));
+              assert.equal(featureCollection.type, 'FeatureCollection');
+              assert.ok(Array.isArray(featureCollection.features));
+              assert.equal(featureCollection.features.length, 1);
+              assert.equal(featureCollection.features[0].properties.busId, testBusId);
 
-            req.destroy();
-            resolve();
-          }
-        });
+              req.destroy();
+              const checkClosed = () => {
+                if (sseHub.getClientCount() === 0) resolve();
+                else setTimeout(checkClosed, 15);
+              };
+              checkClosed();
+            }
+          });
 
-        res.on('error', (err) => reject(err));
+          res.on('error', (err) => {
+            if (!settled) reject(err);
+          });
+        }
+      );
+
+      req.on('error', (err) => {
+        if (!settled) reject(err);
       });
-
-      req.on('error', (err) => reject(err));
     });
   });
 
@@ -116,5 +132,13 @@ describe('Real-Time Server-Sent Events (SSE) Stream Integration Tests', () => {
         // Destroyed socket throws ECONNRESET, which is expected
       });
     });
+  });
+
+  test('createRedisOptions configures TLS only for rediss:// URLs', () => {
+    const plain = createRedisOptions(true, 'redis://localhost:6379');
+    assert.equal(plain.tls, undefined);
+
+    const tls = createRedisOptions(true, 'rediss://default:secret@valkey.aivencloud.com:25061');
+    assert.deepEqual(tls.tls, { rejectUnauthorized: false });
   });
 });
