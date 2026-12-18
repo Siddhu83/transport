@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, QrCode, Share2, Copy, Check, Clock, UserCheck, AlertCircle, Trash2 } from 'lucide-react';
+import { X, QrCode, Share2, Copy, Check, Clock, UserCheck, AlertCircle, Trash2, RotateCcw } from 'lucide-react';
 import { AestheticQRCode, AestheticQRCodeHandle } from './AestheticQRCode';
 import { AuthService, DelegationTicketResponse, DelegationActiveStatus } from '../services/auth';
+import { resolveDelegationClaimUrl } from '../config/api';
+import { DriverTelemetry, isNativeAndroidPlatform } from '../services/nativeBridge';
 
 interface DelegateShiftModalProps {
   token: string;
@@ -111,10 +113,8 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Generate full web claim URL
-  const claimDeepLink = ticket
-    ? `${window.location.origin}${window.location.pathname}?ticket=${ticket.ticketId}`
-    : '';
+  // Generate shareable claim URL (backend /delegate deep-link bridge in APK, web origin in browser)
+  const claimDeepLink = ticket ? resolveDelegationClaimUrl(ticket.ticketId) : '';
 
   // Handle Generate Ticket
   const handleGenerateTicket = async () => {
@@ -149,16 +149,34 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
     }
   };
 
-  // Handle Share WhatsApp with QR Image + URL
+  // Handle Share WhatsApp / Android Share Sheet with QR PNG Image + Claim URL
   const handleShareWhatsApp = async () => {
-    if (!claimDeepLink) return;
-    const shareText = `🚌 ATS Driver Shift Handover Pass\n\nCaptain ${driverName} is delegating duty for ${busNumber}.\n\nTap to start telemetry (valid 4 hours):\n${claimDeepLink}`;
+    if (!claimDeepLink || !ticket) return;
+    const validHoursText = `${durationHours} hour${durationHours > 1 ? 's' : ''}`;
+    const shareText = `ATS Driver Shift Handover Pass\n\nCaptain ${driverName} is delegating duty for ${busNumber} (valid ${validHoursText}).\n\nOpen Driver App pass:\n${claimDeepLink}\n\nPass code: ${ticket.ticketId}`;
+    const fileName = `pass-${busNumber.replace(/[^a-zA-Z0-9_-]+/g, '_')}.png`;
+
+    if (isNativeAndroidPlatform()) {
+      try {
+        const base64Png = await qrRef.current?.getBase64Png();
+        if (base64Png) {
+          await DriverTelemetry.shareQrPass({
+            base64Png,
+            fileName,
+            title: `ATS Shift Handover Pass - ${busNumber}`,
+            text: shareText,
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('Native Android QR share failed, trying fallback:', err);
+      }
+    }
 
     try {
       const blob = await qrRef.current?.getBlob();
       if (blob) {
-        const file = new File([blob], `pass-${busNumber.replace(/\s+/g, '_')}.png`, { type: 'image/png' });
-        // Native mobile Web Share API: shares QR image directly into WhatsApp
+        const file = new File([blob], fileName, { type: 'image/png' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             title: `ATS Shift Handover Pass - ${busNumber}`,
@@ -168,11 +186,11 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
           return;
         }
 
-        // Desktop / browser fallback: save QR image to downloads and open WhatsApp web
+        // Desktop / browser fallback: save QR PNG to downloads and open WhatsApp web
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `pass-${busNumber.replace(/\s+/g, '_')}.png`;
+        a.download = fileName;
         a.click();
         URL.revokeObjectURL(url);
       }
@@ -330,10 +348,12 @@ export const DelegateShiftModal: React.FC<DelegateShiftModalProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => setTicket(null)}
-                className="w-full text-xs text-slate-400 hover:text-slate-200 pt-1 transition-colors cursor-pointer underline"
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/40 text-rose-300 hover:text-rose-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                Cancel & Generate New Pass
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Cancel & Generate New Pass</span>
               </button>
             </div>
           ) : (
