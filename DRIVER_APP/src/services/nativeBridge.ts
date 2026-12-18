@@ -59,6 +59,12 @@ export interface DriverTelemetryPlugin {
   openAppSettings(): Promise<{ opened: boolean }>;
   checkBatteryOptimization(): Promise<{ isExempted: boolean }>;
   requestBatteryExemption(): Promise<{ isExempted: boolean; prompted: boolean }>;
+  shareQrPass(options: {
+    base64Png: string;
+    fileName: string;
+    title: string;
+    text: string;
+  }): Promise<{ shared: boolean }>;
 }
 
 export const DriverTelemetry = registerPlugin<DriverTelemetryPlugin>('DriverTelemetry');

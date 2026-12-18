@@ -1,6 +1,7 @@
 package com.transitsystem.driver;
 
 import android.Manifest;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -11,11 +12,16 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.WindowManager;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.location.LocationManagerCompat;
+
+import java.io.File;
+import java.io.FileOutputStream;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -280,6 +286,76 @@ public class DriverTelemetryPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("opened", true);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void shareQrPass(PluginCall call) {
+        String base64Png = call.getString("base64Png", "");
+        String rawFileName = call.getString("fileName", "shift-handover-qr.png");
+        String title = call.getString("title", "ANITS Shift Handover Pass");
+        String text = call.getString("text", "");
+
+        if (base64Png == null || base64Png.isEmpty()) {
+            call.reject("Missing QR image data");
+            return;
+        }
+        if (getActivity() == null) {
+            call.reject("Activity unavailable");
+            return;
+        }
+
+        try {
+            String cleanBase64 = base64Png.contains(",")
+                    ? base64Png.substring(base64Png.indexOf(',') + 1)
+                    : base64Png;
+            byte[] pngBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
+
+            Context ctx = getContext();
+            File shareDir = new File(ctx.getCacheDir(), "shared_qr");
+            if (!shareDir.exists()) {
+                shareDir.mkdirs();
+            }
+
+            String safeName = (rawFileName != null ? rawFileName : "shift-handover-qr.png")
+                    .replaceAll("[^a-zA-Z0-9._-]", "_");
+            if (!safeName.endsWith(".png")) {
+                safeName = safeName + ".png";
+            }
+
+            File outFile = new File(shareDir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(pngBytes);
+                fos.flush();
+            }
+
+            Uri contentUri = FileProvider.getUriForFile(
+                    ctx,
+                    ctx.getPackageName() + ".fileprovider",
+                    outFile
+            );
+
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("image/png");
+            shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+            if (text != null && !text.isEmpty()) {
+                shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+            }
+            if (title != null && !title.isEmpty()) {
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+            }
+            shareIntent.setClipData(ClipData.newUri(ctx.getContentResolver(), "Shift Handover QR", contentUri));
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            Intent chooser = Intent.createChooser(shareIntent, title);
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().startActivity(chooser);
+
+            JSObject ret = new JSObject();
+            ret.put("shared", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to share QR image: " + e.getMessage(), e);
+        }
     }
 
     private void ensureGpsEnabledOrPrompt(PluginCall call) {
