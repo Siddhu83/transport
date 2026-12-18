@@ -96,7 +96,9 @@ export const App: React.FC = () => {
   const [selectedReason, setSelectedReason] = useState<SosReason>('MECHANICAL_BREAKDOWN');
   const [sosNotes, setSosNotes] = useState<string>('');
   const [isSubmittingSos, setIsSubmittingSos] = useState<boolean>(false);
-  const [activeIncident, setActiveIncident] = useState<SosIncidentRecord | null>(null);
+  const [activeIncident, setActiveIncident] = useState<SosIncidentRecord | null>(() =>
+    SosService.getStoredActiveIncident(session?.user?.assignedBusId)
+  );
   const [sosElapsedSeconds, setSosElapsedSeconds] = useState<number>(0);
   const [shiftDurationSeconds, setShiftDurationSeconds] = useState<number>(0);
 
@@ -517,6 +519,44 @@ export const App: React.FC = () => {
     routeManifest,
   ]);
 
+  // Synchronize persisted SOS state & flush any offline SOS resolutions with backend
+  useEffect(() => {
+    const token = session?.token;
+    const busId = session?.user?.assignedBusId;
+    if (!token || !busId) return;
+
+    let isMounted = true;
+    const syncSosState = async () => {
+      await SosService.flushPendingResolutions(token);
+      const { checked, incident } = await SosService.fetchActiveIncidentForBus(busId, token);
+      if (!isMounted || !checked) return;
+
+      if (incident) {
+        SosService.saveStoredActiveIncident(incident);
+        setActiveIncident(incident);
+        trackingDaemon.setEmergencyStatus(true);
+        setDaemonState(trackingDaemon.getState());
+      } else {
+        SosService.saveStoredActiveIncident(null);
+        setActiveIncident(null);
+        if (trackingDaemon.getState().isEmergency) {
+          trackingDaemon.setEmergencyStatus(false);
+          setDaemonState(trackingDaemon.getState());
+        }
+      }
+    };
+
+    syncSosState();
+    const onOnline = () => {
+      syncSosState();
+    };
+    window.addEventListener('online', onOnline);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('online', onOnline);
+    };
+  }, [session?.token, session?.user?.assignedBusId]);
+
   // Elapsed time tracker for active SOS incident
   useEffect(() => {
     if (!activeIncident) {
@@ -551,6 +591,7 @@ export const App: React.FC = () => {
       trackingDaemon.clearPersistedShift();
     }
     trackingDaemon.setEmergencyStatus(false);
+    SosService.saveStoredActiveIncident(null);
     setActiveIncident(null);
     setActiveStopIndex(0);
     AuthService.clearSession();
@@ -594,6 +635,7 @@ export const App: React.FC = () => {
         trackingDaemon.stopTracking();
       }
       trackingDaemon.setEmergencyStatus(false);
+      SosService.saveStoredActiveIncident(null);
       setActiveIncident(null);
       AuthService.clearSession();
       setSession(null);
@@ -703,6 +745,7 @@ export const App: React.FC = () => {
         session.token
       );
 
+      SosService.saveStoredActiveIncident(response.incident);
       setActiveIncident(response.incident);
       trackingDaemon.setEmergencyStatus(true);
       setDaemonState(trackingDaemon.getState());
@@ -715,11 +758,27 @@ export const App: React.FC = () => {
     }
   };
 
-  // Resolve / Clear Emergency
-  const handleResolveSos = () => {
+  // Resolve / Clear Emergency (clears local state immediately AND notifies backend PostgreSQL/Redis)
+  const handleResolveSos = async () => {
+    const incidentToResolve = activeIncident;
+    const busId =
+      incidentToResolve?.busId ||
+      session?.user?.assignedBusId ||
+      '11111111-1111-4111-8111-111111111111';
+
     trackingDaemon.setEmergencyStatus(false);
+    SosService.saveStoredActiveIncident(null);
     setActiveIncident(null);
     setDaemonState(trackingDaemon.getState());
+
+    if (session?.token) {
+      await SosService.resolveSos(
+        incidentToResolve?.incidentId,
+        busId,
+        session.token,
+        'Resolved by captain from Driver Console'
+      );
+    }
   };
 
   const getStatusBadge = () => {

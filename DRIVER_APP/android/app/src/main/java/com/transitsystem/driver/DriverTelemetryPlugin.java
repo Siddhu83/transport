@@ -123,6 +123,7 @@ public class DriverTelemetryPlugin extends Plugin {
         SharedPreferences prefs = TrackingService.getPrefs(ctx);
         prefs.edit()
                 .putBoolean("isRunning", false)
+                .putBoolean("isEmergency", false)
                 .putBoolean("isOffRoute", false)
                 .putInt("deviationMeters", 0)
                 .putInt("targetStopOrder", -1)
