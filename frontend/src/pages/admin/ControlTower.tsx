@@ -111,8 +111,12 @@ export const ControlTower: React.FC = () => {
   const [activeIncident, setActiveIncident] = useState<ActiveSosIncident | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
+  const [isResolvingIncident, setIsResolvingIncident] = useState<boolean>(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
   const dismissedSosBusesRef = useRef<Set<string>>(new Set());
   const dismissedIncidentIdsRef = useRef<Set<string>>(new Set());
+  const latestGeoJsonRef = useRef(interpolatedGeoJson);
+  latestGeoJsonRef.current = interpolatedGeoJson;
 
   // Poll backend for active incidents
   useEffect(() => {
@@ -143,6 +147,23 @@ export const ControlTower: React.FC = () => {
               if (prev && (prev.id === incidentId || prev.isSimulated)) {
                 return prev;
               }
+              const liveFeature = latestGeoJsonRef.current.features.find(
+                (f) => f.properties.busId === first.busId
+              );
+              const liveCoords = liveFeature?.geometry?.coordinates as [number, number] | undefined;
+              const resolvedLat =
+                typeof first.latitude === 'number'
+                  ? first.latitude
+                  : liveCoords
+                  ? liveCoords[1]
+                  : 17.9045;
+              const resolvedLng =
+                typeof first.longitude === 'number'
+                  ? first.longitude
+                  : liveCoords
+                  ? liveCoords[0]
+                  : 83.4215;
+
               return {
                 id: incidentId,
                 busId: first.busId,
@@ -154,8 +175,8 @@ export const ControlTower: React.FC = () => {
                 routeName: first.route?.name || 'Corridor Express',
                 driverName: first.driver?.name || 'Fleet Captain',
                 driverPhone: first.driver?.phoneNumber || '+91 98480 00000',
-                latitude: first.latitude || 17.9045,
-                longitude: first.longitude || 83.4215,
+                latitude: resolvedLat,
+                longitude: resolvedLng,
                 reason: first.reason,
                 strandedPassengerBand: first.strandedPassengerBand,
                 passengerCount: first.passengerCount || 35,
@@ -717,34 +738,69 @@ export const ControlTower: React.FC = () => {
     }
   };
 
-  // Mark Incident Resolved
+  // Mark Incident Resolved (waits for backend confirmation so stale DB rows never ghost back on refresh)
   const handleResolveIncident = async () => {
-    if (!activeIncident) return;
+    if (!activeIncident || isResolvingIncident) return;
 
     const targetId = activeIncident.id;
+    const busId = activeIncident.busId;
     const isSimulated = Boolean(activeIncident.isSimulated) || targetId.startsWith('incident-');
     const isSseDerived = targetId.startsWith('sos-');
 
-    dismissedIncidentIdsRef.current.add(targetId);
-    // Always suppress live SSE SOS re-triggers for this bus until its telemetry recovers from SOS
-    dismissedSosBusesRef.current.add(activeIncident.busId);
+    if (isSimulated) {
+      dismissedIncidentIdsRef.current.add(targetId);
+      setResolveError(null);
+      setActiveIncident(null);
+      return;
+    }
 
-    setActiveIncident(null);
+    setIsResolvingIncident(true);
+    setResolveError(null);
 
-    if (!isSimulated && !isSseDerived) {
-      try {
-        const res = await fetch(ENDPOINTS.SOS_RESOLVE(targetId), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...AuthService.getAuthHeaders(),
-          },
-        });
+    try {
+      const requestInit: RequestInit = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...AuthService.getAuthHeaders(),
+        },
+        body: JSON.stringify({ resolutionNotes: 'Resolved by Fleet Authority in Control Tower' }),
+      };
+
+      const primaryUrl = isSseDerived
+        ? ENDPOINTS.SOS_BUS_RESOLVE(busId)
+        : ENDPOINTS.SOS_RESOLVE(targetId);
+
+      let res = await fetch(primaryUrl, requestInit);
+
+      if (res.status === 401 || res.status === 403) {
+        AuthService.notifyAuthExpired();
+        return;
+      }
+
+      // If incident UUID was already retired/missing, also clear bus-level EMERGENCY state
+      if (!isSseDerived && res.status === 404) {
+        res = await fetch(ENDPOINTS.SOS_BUS_RESOLVE(busId), requestInit);
         if (res.status === 401 || res.status === 403) {
           AuthService.notifyAuthExpired();
           return;
         }
-      } catch {}
+      }
+
+      if (!res.ok && res.status !== 404) {
+        const errBody = await res.json().catch(() => null);
+        setResolveError(errBody?.message || `Unable to resolve SOS on server (${res.status}). Retry.`);
+        return;
+      }
+
+      dismissedIncidentIdsRef.current.add(targetId);
+      dismissedIncidentIdsRef.current.add(`sos-${busId}`);
+      dismissedSosBusesRef.current.add(busId);
+      setActiveIncident(null);
+    } catch {
+      setResolveError('Network error while resolving SOS. Please retry.');
+    } finally {
+      setIsResolvingIncident(false);
     }
   };
 
@@ -1064,6 +1120,9 @@ export const ControlTower: React.FC = () => {
                     {formatTimer(elapsedSeconds)}
                   </span>
                 </p>
+                {resolveError && (
+                  <p className="text-[11px] text-rose-300 mt-1 truncate">{resolveError}</p>
+                )}
               </div>
             </div>
 
@@ -1078,9 +1137,10 @@ export const ControlTower: React.FC = () => {
               <button
                 type="button"
                 onClick={handleResolveIncident}
-                className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 transition-colors duration-150 cursor-pointer"
+                disabled={isResolvingIncident}
+                className="h-8 px-3 rounded-lg bg-[#161e2e] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 transition-colors duration-150 cursor-pointer disabled:opacity-50"
               >
-                Resolve
+                {isResolvingIncident ? 'Resolving...' : 'Resolve'}
               </button>
             </div>
           </div>

@@ -29,6 +29,7 @@ export const ENDPOINTS = {
   SOS_TRIGGER: `${API_BASE_URL}/sos/trigger`,
   SOS_DISPATCH: (id: string) => `${API_BASE_URL}/sos/${id}/dispatch`,
   SOS_RESOLVE: (id: string) => `${API_BASE_URL}/sos/${id}/resolve`,
+  SOS_BUS_RESOLVE: (busId: string) => `${API_BASE_URL}/sos/bus/${busId}/resolve`,
 } as const;
 
 export type ApiEndpoints = typeof ENDPOINTS;
