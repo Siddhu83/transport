@@ -14,6 +14,7 @@ import {
   AlertOctagon,
   Check,
   Server,
+  QrCode,
 } from 'lucide-react';
 import { checkBatteryOptimizations, requestBatteryExemption } from './services/batteryOptimization';
 import { trackingDaemon, TrackingDaemonState } from './services/trackingDaemon';
@@ -55,6 +56,22 @@ import {
   getBandForPassengerCount,
 } from './services/sos';
 
+function extractDelegationTicket(rawInput: string): string | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('ATS:DELEGATE:')) {
+    return trimmed.slice('ATS:DELEGATE:'.length).trim() || null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const ticket = parsed.searchParams.get('ticket');
+    if (ticket) return ticket.trim();
+  } catch {
+    // Plain ticket ID entered directly
+  }
+  return trimmed;
+}
+
 export const App: React.FC = () => {
   // Session State
   const [session, setSession] = useState<AuthSession | null>(() => AuthService.getSession());
@@ -95,6 +112,8 @@ export const App: React.FC = () => {
   const [activeApiUrl, setActiveApiUrl] = useState<string>(() => getApiBaseUrl());
   const [isClaimingTicket, setIsClaimingTicket] = useState<boolean>(false);
   const [claimError, setClaimError] = useState<string | null>(null);
+  const [showPassInput, setShowPassInput] = useState<boolean>(false);
+  const [manualPassCode, setManualPassCode] = useState<string>('');
   const [isShiftReleased, setIsShiftReleased] = useState<boolean>(false);
   const [confirmAction, setConfirmAction] = useState<'release' | 'revoke' | null>(null);
   const [parentDelegationActive, setParentDelegationActive] = useState<DelegationActiveStatus | null>(null);
@@ -272,10 +291,9 @@ export const App: React.FC = () => {
     }
 
     const claimFromUrl = async (urlStr: string) => {
+      const ticketId = extractDelegationTicket(urlStr);
+      if (!ticketId || !urlStr.includes('ticket=')) return;
       try {
-        const parsed = new URL(urlStr);
-        const ticketId = parsed.searchParams.get('ticket');
-        if (!ticketId) return;
         setIsClaimingTicket(true);
         setClaimError(null);
         const newSession = await AuthService.claimDelegation(ticketId);
@@ -286,6 +304,13 @@ export const App: React.FC = () => {
         setIsClaimingTicket(false);
       }
     };
+
+    // Handle cold-start deep link launches (app opened from WhatsApp/camera link while closed)
+    CapacitorApp.getLaunchUrl()
+      .then((res) => {
+        if (res?.url) claimFromUrl(res.url);
+      })
+      .catch(() => {});
 
     const backPromise = CapacitorApp.addListener('backButton', () => {
       const state = nativeUiStateRef.current;
@@ -917,14 +942,63 @@ export const App: React.FC = () => {
           </ConsoleCard>
 
           <div className="flex flex-col items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setIsServerModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 transition-colors cursor-pointer"
-            >
-              <Server className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span className="truncate max-w-[230px]">Server: {activeApiUrl}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPassInput((prev) => !prev)}
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-[11px] font-medium text-amber-300 transition-colors cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Claim handover pass</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsServerModalOpen(true)}
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 transition-colors cursor-pointer"
+              >
+                <Server className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                <span className="truncate max-w-[180px]">Server: {activeApiUrl}</span>
+              </button>
+            </div>
+
+            {showPassInput && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ticketId = extractDelegationTicket(manualPassCode);
+                  if (!ticketId) return;
+                  setIsClaimingTicket(true);
+                  setClaimError(null);
+                  try {
+                    const newSession = await AuthService.claimDelegation(ticketId);
+                    setSession(newSession);
+                    setManualPassCode('');
+                    setShowPassInput(false);
+                  } catch (err: unknown) {
+                    setClaimError(err instanceof Error ? err.message : 'Invalid or expired pass code');
+                  } finally {
+                    setIsClaimingTicket(false);
+                  }
+                }}
+                className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800"
+              >
+                <input
+                  type="text"
+                  value={manualPassCode}
+                  onChange={(e) => setManualPassCode(e.target.value)}
+                  placeholder="Paste pass code (del_...) or handover link"
+                  className="flex-1 min-w-0 h-9 bg-slate-950 border border-slate-800 rounded-lg px-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!manualPassCode.trim() || isClaimingTicket}
+                  className="h-9 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold disabled:opacity-50 shrink-0 cursor-pointer"
+                >
+                  Claim
+                </button>
+              </form>
+            )}
+
             <p className="text-center text-[11px] text-slate-500">
               Captain accounts are provisioned by the College Transport Authority.
             </p>

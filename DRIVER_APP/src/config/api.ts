@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 /**
  * Application API Gateway Configuration
  * Supports build-time VITE_API_BASE_URL defaults, Vite dev proxy ('/api/v1'),
@@ -8,6 +10,7 @@
 const STORAGE_KEY = 'ats_backend_api_url';
 const DEFAULT_API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const DRIVER_WEB_URL = (import.meta.env.VITE_DRIVER_WEB_URL || '').trim().replace(/\/+$/, '');
 
 export function normalizeApiBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, '');
@@ -58,6 +61,32 @@ export function setStoredApiOverride(rawUrl: string): string {
 
 export function getApiBaseUrl(): string {
   return getStoredApiOverride() || DEFAULT_API_BASE_URL;
+}
+
+/**
+ * Resolves a shareable delegation claim URL without emitting Capacitor's internal https://localhost origin.
+ */
+export function resolveDelegationClaimUrl(ticketId: string): string {
+  const encodedTicket = encodeURIComponent(ticketId);
+
+  if (DRIVER_WEB_URL) {
+    return `${DRIVER_WEB_URL}/?ticket=${encodedTicket}`;
+  }
+
+  if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
+    const { hostname, origin, pathname } = window.location;
+    if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1') {
+      return `${origin}${pathname}?ticket=${encodedTicket}`;
+    }
+  }
+
+  const apiBase = getApiBaseUrl();
+  if (/^https?:\/\//i.test(apiBase)) {
+    const backendOrigin = apiBase.replace(/\/api\/v1\/?$/, '');
+    return `${backendOrigin}/delegate?ticket=${encodedTicket}`;
+  }
+
+  return `anitsdriver://delegate?ticket=${encodedTicket}`;
 }
 
 export const ENDPOINTS = {
