@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt);
@@ -24,4 +24,13 @@ export async function verifyPassword(password: string, combinedHash: string): Pr
 
   if (keyBuffer.length !== derivedKey.length) return false;
   return timingSafeEqual(keyBuffer, derivedKey);
+}
+
+/**
+ * Constant-time equality check over SHA-256 digests so secret length never leaks.
+ */
+export function verifyConstantTimeSecret(provided: string, expected: string): boolean {
+  const providedDigest = createHash('sha256').update(provided).digest();
+  const expectedDigest = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
 }

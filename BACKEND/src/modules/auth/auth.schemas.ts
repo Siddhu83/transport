@@ -6,6 +6,12 @@ export const LoginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters long'),
 });
 
+export const AdminResetPasswordSchema = z.object({
+  email: z.string().trim().email('Invalid email address format'),
+  recoveryKey: z.string().trim().min(1, 'Recovery key is required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters long'),
+});
+
 export const RegisterUserSchema = z.object({
   email: z.string().email('Invalid email address format'),
   password: z.string().min(6, 'Password must be at least 6 characters long'),
