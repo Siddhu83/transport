@@ -1,10 +1,39 @@
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../../infrastructure/prisma.js';
-import { LoginSchema, RegisterUserSchema } from './auth.schemas.js';
-import { hashPassword, verifyPassword } from './crypto.utils.js';
+import { env } from '../../config/env.js';
+import { AdminResetPasswordSchema, LoginSchema, RegisterUserSchema } from './auth.schemas.js';
+import { hashPassword, verifyConstantTimeSecret, verifyPassword } from './crypto.utils.js';
 import { authenticate, requireRoles } from './rbac.middleware.js';
 import { delegationRoutes } from './delegation.routes.js';
 import { Role } from '@prisma/client';
+
+const MAX_RESET_FAILURES = 5;
+const RESET_WINDOW_MS = 15 * 60 * 1000;
+const resetFailureMap = new Map<string, { count: number; resetAt: number }>();
+
+function getResetBucketKey(ip: string, email: string): string {
+  return `${ip}:${email.trim().toLowerCase()}`;
+}
+
+function isResetRateLimited(key: string): boolean {
+  const entry = resetFailureMap.get(key);
+  if (!entry) return false;
+  if (Date.now() > entry.resetAt) {
+    resetFailureMap.delete(key);
+    return false;
+  }
+  return entry.count >= MAX_RESET_FAILURES;
+}
+
+function recordResetFailure(key: string): void {
+  const now = Date.now();
+  const entry = resetFailureMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    resetFailureMap.set(key, { count: 1, resetAt: now + RESET_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
 
 interface UserWithTransitRelations {
   id: string;
@@ -208,6 +237,71 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
     }
   );
+
+  /**
+   * POST /api/v1/auth/admin/reset-password
+   * Resets a SUPER_ADMIN password using the server-configured recovery key.
+   */
+  fastify.post('/admin/reset-password', async (request, reply) => {
+    const parseResult = AdminResetPasswordSchema.safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.code(400).send({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: parseResult.error.issues[0]?.message || 'Invalid password reset payload',
+        details: parseResult.error.format(),
+      });
+    }
+
+    const { email, recoveryKey, newPassword } = parseResult.data;
+    const bucketKey = getResetBucketKey(request.ip, email);
+
+    if (isResetRateLimited(bucketKey)) {
+      return reply.code(429).send({
+        statusCode: 429,
+        error: 'Too Many Requests',
+        message: 'Too many failed recovery attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+
+    if (!verifyConstantTimeSecret(recoveryKey, env.ADMIN_RECOVERY_KEY)) {
+      recordResetFailure(bucketKey);
+      return reply.code(403).send({
+        statusCode: 403,
+        error: 'Forbidden',
+        message: 'Invalid admin recovery key.',
+      });
+    }
+
+    const adminUser = await prisma.user.findFirst({
+      where: {
+        email: { equals: email, mode: 'insensitive' },
+        role: Role.SUPER_ADMIN,
+      },
+      select: { id: true },
+    });
+
+    if (!adminUser) {
+      recordResetFailure(bucketKey);
+      return reply.code(404).send({
+        statusCode: 404,
+        error: 'Not Found',
+        message: 'No Super Admin account found for that email address.',
+      });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await prisma.user.update({
+      where: { id: adminUser.id },
+      data: { passwordHash },
+    });
+
+    resetFailureMap.delete(bucketKey);
+    return reply.code(200).send({
+      statusCode: 200,
+      message: 'Admin password updated successfully. You may now sign in.',
+    });
+  });
 
   /**
    * GET /api/v1/auth/me
