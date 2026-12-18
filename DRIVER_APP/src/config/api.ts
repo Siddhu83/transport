@@ -106,6 +106,11 @@ export const ENDPOINTS = {
   get SOS_TRIGGER() {
     return `${getApiBaseUrl()}/sos/trigger`;
   },
+  get SOS_ACTIVE() {
+    return `${getApiBaseUrl()}/sos/active`;
+  },
+  SOS_RESOLVE: (incidentId: string) => `${getApiBaseUrl()}/sos/${incidentId}/resolve`,
+  SOS_BUS_RESOLVE: (busId: string) => `${getApiBaseUrl()}/sos/bus/${busId}/resolve`,
   get DELEGATION_CREATE() {
     return `${getApiBaseUrl()}/auth/delegation/create`;
   },
