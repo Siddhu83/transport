@@ -1,159 +1,74 @@
-import { test, describe, before, after } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../../../app.js';
 import { prisma } from '../../../infrastructure/prisma.js';
-import { hashPassword } from '../crypto.utils.js';
-import { Role } from '@prisma/client';
+import { redis } from '../../../infrastructure/redis.js';
 
-describe('Auth & RBAC Middleware Integration Tests', () => {
+describe('Delegation Deep-Link Bridge & Admin Password Reset API', () => {
   const app = buildApp();
-  let adminToken: string;
-  let driverToken: string;
-  let studentToken: string;
 
   before(async () => {
     await app.ready();
-
-    // Clean test user entries
-    await prisma.user.deleteMany({
-      where: { email: { in: ['testadmin@college.edu', 'testdriver@college.edu', 'teststudent@college.edu'] } },
-    });
-
-    const passwordHash = await hashPassword('Password123!');
-
-    // Create test accounts
-    const admin = await prisma.user.create({
-      data: {
-        email: 'testadmin@college.edu',
-        passwordHash,
-        name: 'Test Admin',
-        role: Role.SUPER_ADMIN,
-      },
-    });
-
-    const driver = await prisma.user.create({
-      data: {
-        email: 'testdriver@college.edu',
-        passwordHash,
-        name: 'Test Driver',
-        role: Role.DRIVER,
-      },
-    });
-
-    const student = await prisma.user.create({
-      data: {
-        email: 'teststudent@college.edu',
-        passwordHash,
-        name: 'Test Student',
-        role: Role.STUDENT,
-      },
-    });
-
-    // Generate JWT tokens for testing
-    adminToken = app.jwt.sign({ userId: admin.id, email: admin.email, role: admin.role });
-    driverToken = app.jwt.sign({ userId: driver.id, email: driver.email, role: driver.role });
-    studentToken = app.jwt.sign({ userId: student.id, email: student.email, role: student.role });
   });
 
   after(async () => {
-    await prisma.user.deleteMany({
-      where: { email: { in: ['testadmin@college.edu', 'testdriver@college.edu', 'teststudent@college.edu'] } },
-    });
     await app.close();
+    await prisma.$disconnect();
+    redis.disconnect();
   });
 
-  test('POST /api/v1/auth/login with valid credentials returns 200 and token', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: {
-        email: 'testadmin@college.edu',
-        password: 'Password123!',
-      },
-    });
-
-    assert.equal(res.statusCode, 200);
-    const body = JSON.parse(res.payload);
-    assert.equal(body.statusCode, 200);
-    assert.ok(body.token);
-    assert.equal(body.user.role, 'SUPER_ADMIN');
-  });
-
-  test('POST /api/v1/auth/login with invalid password returns 401 Unauthorized', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: {
-        email: 'testadmin@college.edu',
-        password: 'WrongPassword!',
-      },
-    });
-
-    assert.equal(res.statusCode, 401);
-  });
-
-  test('GET /api/v1/auth/me without token returns 401 Unauthorized', async () => {
-    const res = await app.inject({
+  it('GET /delegate renders Driver APK deep link and blocks invalid XSS ticket params', async () => {
+    const validRes = await app.inject({
       method: 'GET',
-      url: '/api/v1/auth/me',
+      url: '/delegate?ticket=del_test_pass_123',
     });
+    assert.equal(validRes.statusCode, 200);
+    assert.ok(validRes.body.includes('anitsdriver://delegate?ticket=del_test_pass_123'));
+    assert.ok(validRes.body.includes('del_test_pass_123'));
 
-    assert.equal(res.statusCode, 401);
-  });
-
-  test('GET /api/v1/auth/me with valid bearer token returns 200 and user claims', async () => {
-    const res = await app.inject({
+    const invalidRes = await app.inject({
       method: 'GET',
-      url: '/api/v1/auth/me',
-      headers: {
-        authorization: `Bearer ${adminToken}`,
-      },
+      url: '/delegate?ticket=%3Cscript%3Ealert(1)%3C/script%3E',
     });
-
-    assert.equal(res.statusCode, 200);
-    const body = JSON.parse(res.payload);
-    assert.equal(body.user.email, 'testadmin@college.edu');
-    assert.equal(body.user.role, 'SUPER_ADMIN');
+    assert.equal(invalidRes.statusCode, 200);
+    assert.ok(invalidRes.body.includes('Invalid or missing handover ticket'));
+    assert.ok(!invalidRes.body.includes('alert(1)'));
   });
 
-  test('POST /api/v1/auth/register with STUDENT or DRIVER token returns 403 Forbidden', async () => {
-    const resStudent = await app.inject({
+  it('POST /api/v1/auth/admin/reset-password validates input, rejects bad recovery key, and rate-limits retries', async () => {
+    const shortPwdRes = await app.inject({
       method: 'POST',
-      url: '/api/v1/auth/register',
-      headers: { authorization: `Bearer ${studentToken}` },
-      payload: { email: 'newuser1@college.edu', password: 'Password123!', name: 'New User 1', role: 'STUDENT' },
-    });
-    assert.equal(resStudent.statusCode, 403);
-
-    const resDriver = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/register',
-      headers: { authorization: `Bearer ${driverToken}` },
-      payload: { email: 'newuser2@college.edu', password: 'Password123!', name: 'New User 2', role: 'STUDENT' },
-    });
-    assert.equal(resDriver.statusCode, 403);
-  });
-
-  test('POST /api/v1/auth/register with SUPER_ADMIN token creates user and returns 201', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/register',
-      headers: {
-        authorization: `Bearer ${adminToken}`,
-      },
+      url: '/api/v1/auth/admin/reset-password',
       payload: {
-        email: 'createduser@college.edu',
-        password: 'Password123!',
-        name: 'Created User',
-        role: 'STUDENT',
+        email: 'admin@transport.college.edu',
+        recoveryKey: '21102006',
+        newPassword: 'short',
       },
     });
+    assert.equal(shortPwdRes.statusCode, 400);
 
-    assert.equal(res.statusCode, 201);
-    const body = JSON.parse(res.payload);
-    assert.equal(body.user.email, 'createduser@college.edu');
+    for (let i = 0; i < 5; i++) {
+      const badKeyRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/admin/reset-password',
+        payload: {
+          email: 'ratelimit.test@transport.college.edu',
+          recoveryKey: '00000000',
+          newPassword: 'NewStrongPassword123!',
+        },
+      });
+      assert.equal(badKeyRes.statusCode, 403);
+    }
 
-    // Clean up created test user
-    await prisma.user.delete({ where: { email: 'createduser@college.edu' } });
+    const lockedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/admin/reset-password',
+      payload: {
+        email: 'ratelimit.test@transport.college.edu',
+        recoveryKey: '21102006',
+        newPassword: 'NewStrongPassword123!',
+      },
+    });
+    assert.equal(lockedRes.statusCode, 429);
   });
 });

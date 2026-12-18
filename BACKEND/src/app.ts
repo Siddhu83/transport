@@ -37,6 +37,40 @@ export function buildApp() {
   // Register Health Routes
   app.register(healthRoutes);
 
+  // Delegation Handover Deep-Link Bridge (launches Driver APK from WhatsApp / camera scans)
+  app.get('/delegate', async (request, reply) => {
+    const rawTicket = String((request.query as { ticket?: string })?.ticket || '').trim();
+    const safeTicket = /^[a-zA-Z0-9_-]{4,80}$/.test(rawTicket) ? rawTicket : '';
+    const appDeepLink = safeTicket
+      ? `anitsdriver://delegate?ticket=${encodeURIComponent(safeTicket)}`
+      : 'anitsdriver://delegate';
+
+    return reply.type('text/html; charset=utf-8').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANITS Captain Shift Handover</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b0f17; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; padding: 16px; }
+    .card { width: 100%; max-width: 380px; background: #151d2a; border: 1px solid #334155; border-radius: 20px; padding: 24px; text-align: center; box-sizing: border-box; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin: 0 0 18px; }
+    .btn { display: block; padding: 14px 16px; border-radius: 12px; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; }
+    .code { margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #0b0f17; border: 1px solid #1e293b; font-size: 12px; color: #93c5fd; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>ANITS Shift Handover Pass</h1>
+    <p>${safeTicket ? 'Tap below to open the ANITS Driver Kiosk app and claim this shift.' : 'Invalid or missing handover ticket parameter.'}</p>
+    ${safeTicket ? `<a class="btn" href="${appDeepLink}">Open Driver App</a><div class="code">Pass Code: <strong>${safeTicket}</strong></div>` : ''}
+  </div>
+  ${safeTicket ? `<script>setTimeout(function(){ window.location.href = ${JSON.stringify(appDeepLink)}; }, 120);</script>` : ''}
+</body>
+</html>`);
+  });
+
   // Register API Modular Routes
   app.register(authRoutes, { prefix: '/api/v1/auth' });
   app.register(telemetryRoutes, { prefix: '/api/v1/telemetry' });
