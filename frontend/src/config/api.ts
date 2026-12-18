@@ -9,6 +9,7 @@ export const API_BASE_URL =
 
 export const ENDPOINTS = {
   AUTH_LOGIN: `${API_BASE_URL}/auth/login`,
+  AUTH_ADMIN_RESET_PASSWORD: `${API_BASE_URL}/auth/admin/reset-password`,
   AUTH_ME: `${API_BASE_URL}/auth/me`,
   TELEMETRY_STREAM: `${API_BASE_URL}/telemetry/stream`,
   TELEMETRY_SNAPSHOT: `${API_BASE_URL}/telemetry/snapshot`,

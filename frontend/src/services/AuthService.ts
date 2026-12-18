@@ -97,6 +97,37 @@ export class AuthService {
   }
 
   /**
+   * Resets a SUPER_ADMIN password using the server-verified recovery key.
+   */
+  public static async resetAdminPassword(
+    email: string,
+    recoveryKey: string,
+    newPassword: string
+  ): Promise<string> {
+    let res: Response;
+    try {
+      res = await fetch(ENDPOINTS.AUTH_ADMIN_RESET_PASSWORD, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim(),
+          recoveryKey: recoveryKey.trim(),
+          newPassword,
+        }),
+      });
+    } catch {
+      throw new Error('Unable to reach authentication server. Please verify the backend API is running.');
+    }
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.message || 'Unable to reset admin password');
+    }
+
+    return data?.message || 'Admin password updated successfully.';
+  }
+
+  /**
    * Verifies stored JWT against GET /api/v1/auth/me and enforces role membership.
    */
   public static async verifySession(
