@@ -92,6 +92,14 @@ export async function triggerSosIncident(
       emergencyTriggeredAt: String(Date.now()),
     });
 
+    // Persist SOS coordinates cleanly for 12h so Control Tower displays exact breakdown location even after OFF_DUTY
+    pipeline.set(
+      `bus:${payload.busId}:sos_coords`,
+      JSON.stringify({ latitude: payload.latitude, longitude: payload.longitude }),
+      'EX',
+      43200
+    );
+
     // Real-time broadcast on SSE channel
     pipeline.publish(
       'telemetry:broadcast',
@@ -202,7 +210,19 @@ export async function triggerSosIncident(
         ackByAdmin: created.ackByAdmin,
         createdAt: created.createdAt.toISOString(),
         resolvedAt: created.resolvedAt?.toISOString() || null,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
       };
+      if (redis.status === 'ready' || redis.status === 'connect') {
+        await redis
+          .set(
+            `sos:incident:${created.id}:coords`,
+            JSON.stringify({ latitude: payload.latitude, longitude: payload.longitude }),
+            'EX',
+            43200
+          )
+          .catch(() => {});
+      }
     } else {
       // Fallback for mock IDs in automated tests
       incidentRecord = {
@@ -218,6 +238,8 @@ export async function triggerSosIncident(
         ackByAdmin: false,
         createdAt: new Date().toISOString(),
         resolvedAt: null,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
       };
     }
   } catch (dbError) {
@@ -291,41 +313,74 @@ export async function getActiveSosIncidents(): Promise<SosIncidentResponse[]> {
       },
     });
 
-    return incidents.map((inc) => ({
-      incidentId: inc.id,
-      status: inc.status,
-      busId: inc.busId,
-      routeId: inc.routeId,
-      driverId: inc.driverId,
-      strandedPassengerBand: inc.strandedPassengerBand,
-      reason: inc.reason,
-      notes: inc.notes,
-      reliefBusId: inc.reliefBusId,
-      ackByAdmin: inc.ackByAdmin,
-      createdAt: inc.createdAt.toISOString(),
-      resolvedAt: inc.resolvedAt?.toISOString() || null,
-      bus: inc.bus
-        ? {
-            busNumber: inc.bus.busNumber,
-            licensePlate: inc.bus.licensePlate,
-            plateNumber: inc.bus.licensePlate,
-            capacity: inc.bus.capacity,
-          }
-        : undefined,
-      route: inc.route
-        ? {
-            routeNumber: inc.route.routeNumber,
-            name: inc.route.name,
-          }
-        : undefined,
-      driver: inc.driver
-        ? {
-            id: inc.driver.id,
-            name: inc.driver.name,
-            email: inc.driver.email,
-          }
-        : undefined,
-    }));
+    const redisReady = redis.status === 'ready' || redis.status === 'connect';
+
+    return Promise.all(
+      incidents.map(async (inc) => {
+        let latitude: number | null = null;
+        let longitude: number | null = null;
+
+        if (redisReady) {
+          try {
+            const rawCoords =
+              (await redis.get(`sos:incident:${inc.id}:coords`)) ||
+              (await redis.get(`bus:${inc.busId}:sos_coords`));
+            if (rawCoords) {
+              const parsed = JSON.parse(rawCoords) as { latitude?: number; longitude?: number };
+              if (typeof parsed.latitude === 'number' && typeof parsed.longitude === 'number') {
+                latitude = parsed.latitude;
+                longitude = parsed.longitude;
+              }
+            }
+            if (latitude === null || longitude === null) {
+              const livePos = await redis.geopos('buses:live', inc.busId);
+              if (livePos?.[0]?.[0] != null && livePos[0][1] != null) {
+                longitude = parseFloat(livePos[0][0]);
+                latitude = parseFloat(livePos[0][1]);
+              }
+            }
+          } catch {}
+        }
+
+        return {
+          incidentId: inc.id,
+          status: inc.status,
+          busId: inc.busId,
+          routeId: inc.routeId,
+          driverId: inc.driverId,
+          strandedPassengerBand: inc.strandedPassengerBand,
+          reason: inc.reason,
+          notes: inc.notes,
+          reliefBusId: inc.reliefBusId,
+          ackByAdmin: inc.ackByAdmin,
+          createdAt: inc.createdAt.toISOString(),
+          resolvedAt: inc.resolvedAt?.toISOString() || null,
+          latitude,
+          longitude,
+          bus: inc.bus
+            ? {
+                busNumber: inc.bus.busNumber,
+                licensePlate: inc.bus.licensePlate,
+                plateNumber: inc.bus.licensePlate,
+                capacity: inc.bus.capacity,
+              }
+            : undefined,
+          route: inc.route
+            ? {
+                routeNumber: inc.route.routeNumber,
+                name: inc.route.name,
+              }
+            : undefined,
+          driver: inc.driver
+            ? {
+                id: inc.driver.id,
+                name: inc.driver.name,
+                email: inc.driver.email,
+              }
+            : undefined,
+        };
+      })
+    );
   } catch (err) {
     console.warn('[SosService] Failed to load active incidents from DB:', err);
     return [];
@@ -420,6 +475,41 @@ export async function dispatchReliefBus(
 }
 
 /**
+ * Clears Redis emergency cache for a bus without recreating orphaned hashes when the bus is already off duty.
+ */
+async function clearRedisEmergencyState(busId: string, incidentIds: string[]): Promise<void> {
+  if (redis.status !== 'ready' && redis.status !== 'connect') return;
+
+  try {
+    const hasLiveState = (await redis.exists(`bus:${busId}:state`)) > 0;
+    const pipeline = redis.pipeline();
+    if (hasLiveState) {
+      pipeline.hset(`bus:${busId}:state`, {
+        status: 'ACTIVE',
+        emergencyReason: '',
+        emergencyBand: '',
+      });
+    }
+    pipeline.del(`bus:${busId}:sos_coords`);
+    for (const id of incidentIds) {
+      pipeline.del(`sos:incident:${id}:coords`);
+    }
+    pipeline.publish(
+      'telemetry:broadcast',
+      JSON.stringify({
+        type: 'SOS_RESOLVED',
+        busId,
+        incidentId: incidentIds[0] || null,
+        timestamp: Date.now(),
+      })
+    );
+    await pipeline.exec();
+  } catch (err) {
+    console.warn(`[SosService] Failed to clear Redis SOS state for bus ${busId}:`, err);
+  }
+}
+
+/**
  * Resolves an active emergency incident once relief arrives or passengers are safe
  */
 export async function resolveSosIncident(
@@ -431,6 +521,17 @@ export async function resolveSosIncident(
     if (!incident) return null;
 
     const now = new Date();
+    const otherOpenIncidents = await prisma.sosIncident.findMany({
+      where: {
+        busId: incident.busId,
+        id: { not: incidentId },
+        status: {
+          in: [SosIncidentStatus.OPEN, SosIncidentStatus.ACKNOWLEDGED, SosIncidentStatus.DISPATCHED],
+        },
+      },
+      select: { id: true },
+    });
+
     const updated = await prisma.$transaction(async (tx) => {
       // Reset bus status back to ACTIVE
       await tx.bus.update({
@@ -463,23 +564,10 @@ export async function resolveSosIncident(
       });
     });
 
-    // Reset Redis status hash and notify SSEHub in-memory fleet cache
-    if (redis.status === 'ready' || redis.status === 'connect') {
-      await redis.hset(`bus:${incident.busId}:state`, {
-        status: 'ACTIVE',
-        emergencyReason: '',
-        emergencyBand: '',
-      });
-      await redis.publish(
-        'telemetry:broadcast',
-        JSON.stringify({
-          type: 'SOS_RESOLVED',
-          busId: incident.busId,
-          incidentId,
-          timestamp: Date.now(),
-        })
-      );
-    }
+    await clearRedisEmergencyState(incident.busId, [
+      incidentId,
+      ...otherOpenIncidents.map((item) => item.id),
+    ]);
 
     return {
       incidentId: updated.id,
@@ -497,6 +585,77 @@ export async function resolveSosIncident(
     };
   } catch (err) {
     console.warn('[SosService] Failed to resolve SOS incident:', err);
+    return null;
+  }
+}
+
+/**
+ * Resolves all active SOS incidents and resets EMERGENCY status for a specific busId.
+ * Handles Driver App fallback IDs, Control Tower SSE-derived IDs, and stuck Bus.status = EMERGENCY.
+ */
+export async function resolveSosByBusId(
+  busId: string,
+  resolutionNotes?: string
+): Promise<{ busId: string; resolvedCount: number; busReset: boolean } | null> {
+  try {
+    const bus = await prisma.bus.findUnique({ where: { id: busId } });
+    if (!bus) return null;
+
+    const now = new Date();
+    const openIncidents = await prisma.sosIncident.findMany({
+      where: {
+        busId,
+        status: {
+          in: [SosIncidentStatus.OPEN, SosIncidentStatus.ACKNOWLEDGED, SosIncidentStatus.DISPATCHED],
+        },
+      },
+      select: { id: true, notes: true },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      if (bus.status === BusStatus.EMERGENCY) {
+        await tx.bus.update({
+          where: { id: busId },
+          data: { status: BusStatus.ACTIVE },
+        });
+      }
+
+      if (openIncidents.length > 0) {
+        await tx.sosIncident.updateMany({
+          where: {
+            id: { in: openIncidents.map((item) => item.id) },
+          },
+          data: {
+            status: SosIncidentStatus.RESOLVED,
+            resolvedAt: now,
+          },
+        });
+
+        if (resolutionNotes) {
+          for (const item of openIncidents) {
+            await tx.sosIncident.update({
+              where: { id: item.id },
+              data: {
+                notes: `${item.notes || ''} | Resolved: ${resolutionNotes}`,
+              },
+            });
+          }
+        }
+      }
+    });
+
+    await clearRedisEmergencyState(
+      busId,
+      openIncidents.map((item) => item.id)
+    );
+
+    return {
+      busId,
+      resolvedCount: openIncidents.length,
+      busReset: bus.status === BusStatus.EMERGENCY,
+    };
+  } catch (err) {
+    console.warn('[SosService] Failed to resolve SOS by busId:', err);
     return null;
   }
 }

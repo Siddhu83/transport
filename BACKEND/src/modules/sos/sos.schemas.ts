@@ -54,6 +54,8 @@ export interface SosIncidentResponse {
   ackByAdmin: boolean;
   createdAt: string;
   resolvedAt?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   bus?: {
     busNumber: string;
     licensePlate: string;
