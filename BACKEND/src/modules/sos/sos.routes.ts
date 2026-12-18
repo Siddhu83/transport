@@ -13,10 +13,30 @@ import {
   acknowledgeSosIncident,
   dispatchReliefBus,
   resolveSosIncident,
+  resolveSosByBusId,
 } from './sos.service.js';
 
 interface IncidentParams {
   id: string;
+}
+
+interface BusParams {
+  busId: string;
+}
+
+async function ensureActiveDelegation(request: any, reply: any): Promise<boolean> {
+  if (request.user.role === 'DELEGATED_DRIVER') {
+    const isRevoked = await isDelegationRevoked(request.user.jti);
+    if (isRevoked) {
+      reply.code(401).send({
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Delegated driver session has been revoked or expired',
+      });
+      return false;
+    }
+  }
+  return true;
 }
 
 export async function sosRoutes(fastify: FastifyInstance) {
@@ -29,17 +49,7 @@ export async function sosRoutes(fastify: FastifyInstance) {
     '/trigger',
     { preHandler: [authenticate, requireRoles(Role.DRIVER, Role.BUS_INCHARGE, Role.SUPER_ADMIN, 'DELEGATED_DRIVER')] },
     async (request, reply) => {
-      // Hot-path in-memory verification for delegated sessions (<0.1ms)
-      if (request.user.role === 'DELEGATED_DRIVER') {
-        const isRevoked = await isDelegationRevoked(request.user.jti);
-        if (isRevoked) {
-          return reply.code(401).send({
-            statusCode: 401,
-            error: 'Unauthorized',
-            message: 'Delegated driver session has been revoked or expired',
-          });
-        }
-      }
+      if (!(await ensureActiveDelegation(request, reply))) return;
 
       const parseResult = SosTriggerSchema.safeParse(request.body);
       if (!parseResult.success) {
@@ -170,8 +180,10 @@ export async function sosRoutes(fastify: FastifyInstance) {
    */
   fastify.post<{ Params: IncidentParams }>(
     '/:id/resolve',
-    { preHandler: [authenticate, requireRoles(Role.SUPER_ADMIN, Role.BUS_INCHARGE, Role.DRIVER)] },
+    { preHandler: [authenticate, requireRoles(Role.SUPER_ADMIN, Role.BUS_INCHARGE, Role.DRIVER, 'DELEGATED_DRIVER')] },
     async (request, reply) => {
+      if (!(await ensureActiveDelegation(request, reply))) return;
+
       const { id } = request.params;
       const parseResult = SosResolveSchema.safeParse(request.body || {});
       const notes = parseResult.success ? parseResult.data.resolutionNotes : undefined;
@@ -189,6 +201,46 @@ export async function sosRoutes(fastify: FastifyInstance) {
         statusCode: 200,
         message: 'SOS Incident resolved successfully',
         incident: updated,
+      });
+    }
+  );
+
+  /**
+   * POST /api/v1/sos/bus/:busId/resolve
+   * Resolve all open SOS incidents and reset EMERGENCY state for a given bus
+   */
+  fastify.post<{ Params: BusParams }>(
+    '/bus/:busId/resolve',
+    { preHandler: [authenticate, requireRoles(Role.SUPER_ADMIN, Role.BUS_INCHARGE, Role.DRIVER, 'DELEGATED_DRIVER')] },
+    async (request, reply) => {
+      if (!(await ensureActiveDelegation(request, reply))) return;
+
+      const { busId } = request.params;
+      const isDriverRole = request.user.role === Role.DRIVER || request.user.role === 'DELEGATED_DRIVER';
+      if (isDriverRole && request.user.assignedBusId && request.user.assignedBusId !== busId) {
+        return reply.code(403).send({
+          statusCode: 403,
+          error: 'Forbidden',
+          message: `Driver is assigned to bus '${request.user.assignedBusId}' and cannot resolve SOS for bus '${busId}'`,
+        });
+      }
+
+      const parseResult = SosResolveSchema.safeParse(request.body || {});
+      const notes = parseResult.success ? parseResult.data.resolutionNotes : undefined;
+
+      const result = await resolveSosByBusId(busId, notes);
+      if (!result) {
+        return reply.code(404).send({
+          statusCode: 404,
+          error: 'Not Found',
+          message: `Bus '${busId}' not found`,
+        });
+      }
+
+      return reply.code(200).send({
+        statusCode: 200,
+        message: 'Bus SOS state resolved successfully',
+        ...result,
       });
     }
   );
