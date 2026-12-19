@@ -2,6 +2,8 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import { env } from './config/env.js';
+import { CircuitOpenError } from './infrastructure/circuitBreaker.js';
+import { SlidingWindowRateLimiter } from './infrastructure/rateLimiter.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { telemetryRoutes } from './modules/telemetry/telemetry.routes.js';
@@ -27,6 +29,62 @@ export function buildApp() {
     origin: true,
     credentials: true,
     exposedHeaders: ['X-Server-Time'],
+  });
+
+  // General API rate limiter (high-frequency telemetry stream/ping & health probes exempt)
+  const apiRateLimiter = new SlidingWindowRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 240,
+  });
+
+  app.addHook('onRequest', async (request, reply) => {
+    const rawUrl = request.url;
+    if (
+      rawUrl.startsWith('/healthz') ||
+      rawUrl.startsWith('/readyz') ||
+      rawUrl.startsWith('/api/v1/telemetry/')
+    ) {
+      return;
+    }
+
+    const clientKey = request.ip || 'unknown';
+    const check = apiRateLimiter.check(clientKey);
+    if (!check.allowed) {
+      reply.header('Retry-After', String(check.retryAfterSeconds));
+      return reply.code(429).send({
+        statusCode: 429,
+        error: 'Too Many Requests',
+        message: `Rate limit exceeded. Retry in ${check.retryAfterSeconds}s.`,
+      });
+    }
+  });
+
+  // Global error handler: converts open circuit breakers to 503 and sanitizes internal stack traces
+  app.setErrorHandler((err: any, request, reply) => {
+    if (err instanceof CircuitOpenError) {
+      reply.header('Retry-After', String(err.retryAfterSeconds));
+      return reply.code(503).send({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        message: err.message,
+      });
+    }
+
+    const statusCode = typeof err?.statusCode === 'number' && err.statusCode >= 400 ? err.statusCode : 500;
+    if (statusCode >= 500) {
+      request.log.error(err, 'Unhandled backend error');
+      return reply.code(statusCode).send({
+        statusCode,
+        error: 'Internal Server Error',
+        message: env.NODE_ENV === 'production' ? 'An unexpected server error occurred' : err?.message || 'Internal Server Error',
+      });
+    }
+
+    return reply.code(statusCode).send({
+      statusCode,
+      error: err?.name || 'Request Error',
+      message: err?.message || 'Invalid request',
+    });
   });
 
   // Register JWT
@@ -78,8 +136,9 @@ export function buildApp() {
   app.register(routeManagementRoutes, { prefix: '/api/v1/routes' });
   app.register(busesRoutes, { prefix: '/api/v1/buses' });
 
-  // Lifecycle Hook: Cleanup background telemetry broadcasters on server close
+  // Lifecycle Hook: Cleanup background telemetry broadcasters and rate limiter on server close
   app.addHook('onClose', async () => {
+    apiRateLimiter.close();
     sseHub.close();
   });
 
