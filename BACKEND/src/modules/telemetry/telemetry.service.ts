@@ -1,4 +1,5 @@
 import { redis } from '../../infrastructure/redis.js';
+import { CircuitOpenError, redisCircuitBreaker } from '../../infrastructure/circuitBreaker.js';
 import { TelemetryPing, IngestionResult, IngestionStatus } from './telemetry.schemas.js';
 import { evaluateVehicleProgress, clearVehicleProgress } from '../../services/geofenceEngine.js';
 
@@ -147,58 +148,67 @@ export async function processTelemetryPing(
   const deviationMeters = progress?.deviationMeters ?? 0;
   const effectiveStatus = (isOffRoute && busStatus !== 'SOS') ? 'DETOUR' : busStatus;
 
+  if (redisCircuitBreaker.getState() === 'OPEN') {
+    throw new CircuitOpenError('redis', redisCircuitBreaker.getRetryAfterMs());
+  }
+
   // Atomic Redis Pipeline Transaction
   if (redis.status === 'ready' || redis.status === 'connect') {
     try {
-      const pipeline = redis.pipeline();
+      await redisCircuitBreaker.execute(async () => {
+        const pipeline = redis.pipeline();
 
-      // 1. Update Spatial Geospatial Index (GEOADD buses:live <lng> <lat> <busId>)
-      pipeline.geoadd('buses:live', ping.longitude, ping.latitude, ping.busId);
+        // 1. Update Spatial Geospatial Index (GEOADD buses:live <lng> <lat> <busId>)
+        pipeline.geoadd('buses:live', ping.longitude, ping.latitude, ping.busId);
 
-      // 2. Update Dynamic Bus Metadata Hash
-      pipeline.hset(`bus:${ping.busId}:state`, {
-        routeId: routeIdStr,
-        speed: ping.speed.toString(),
-        heading: ping.heading.toString(),
-        passengerCount: passengerCount.toString(),
-        status: effectiveStatus,
-        lastSeen: pingTimestampMs.toString(),
-        driverName: driverInfo?.driverName || '',
-        driverPhone: driverInfo?.driverPhone || '',
-        isDelegated: driverInfo?.isDelegated ? '1' : '0',
-        isOffRoute: isOffRoute ? '1' : '0',
-        deviationMeters: deviationMeters.toString(),
-        ...(driverInfo?.plateNumber ? { plateNumber: driverInfo.plateNumber } : {}),
-        ...(driverInfo?.busNumber ? { busNumber: driverInfo.busNumber } : {}),
-        ...(driverInfo?.routeName ? { routeName: driverInfo.routeName } : {}),
-        ...(driverInfo?.capacity ? { capacity: driverInfo.capacity.toString() } : {}),
+        // 2. Update Dynamic Bus Metadata Hash
+        pipeline.hset(`bus:${ping.busId}:state`, {
+          routeId: routeIdStr,
+          speed: ping.speed.toString(),
+          heading: ping.heading.toString(),
+          passengerCount: passengerCount.toString(),
+          status: effectiveStatus,
+          lastSeen: pingTimestampMs.toString(),
+          driverName: driverInfo?.driverName || '',
+          driverPhone: driverInfo?.driverPhone || '',
+          isDelegated: driverInfo?.isDelegated ? '1' : '0',
+          isOffRoute: isOffRoute ? '1' : '0',
+          deviationMeters: deviationMeters.toString(),
+          ...(driverInfo?.plateNumber ? { plateNumber: driverInfo.plateNumber } : {}),
+          ...(driverInfo?.busNumber ? { busNumber: driverInfo.busNumber } : {}),
+          ...(driverInfo?.routeName ? { routeName: driverInfo.routeName } : {}),
+          ...(driverInfo?.capacity ? { capacity: driverInfo.capacity.toString() } : {}),
+        });
+
+        // 3. Set short-lived TTL to auto-expire orphaned / disconnected vehicles after 30s
+        pipeline.expire(`bus:${ping.busId}:state`, 30);
+
+        // 4. Publish to internal real-time telemetry message bus channel
+        pipeline.publish('telemetry:broadcast', JSON.stringify({
+          ...ping,
+          timestamp: pingTimestampMs,
+          routeId: routeIdStr,
+          accuracy: pingAccuracy,
+          passengerCount,
+          status: effectiveStatus,
+          progress: progress ?? undefined,
+          driverName: driverInfo?.driverName,
+          driverPhone: driverInfo?.driverPhone,
+          isDelegated: driverInfo?.isDelegated ?? false,
+          isOffRoute,
+          deviationMeters,
+          plateNumber: driverInfo?.plateNumber,
+          busNumber: driverInfo?.busNumber,
+          routeName: driverInfo?.routeName,
+          capacity: driverInfo?.capacity,
+        }));
+
+        await pipeline.exec();
       });
-
-      // 3. Set short-lived TTL to auto-expire orphaned / disconnected vehicles after 30s
-      pipeline.expire(`bus:${ping.busId}:state`, 30);
-
-      // 4. Publish to internal real-time telemetry message bus channel
-      pipeline.publish('telemetry:broadcast', JSON.stringify({
-        ...ping,
-        timestamp: pingTimestampMs,
-        routeId: routeIdStr,
-        accuracy: pingAccuracy,
-        passengerCount,
-        status: effectiveStatus,
-        progress: progress ?? undefined,
-        driverName: driverInfo?.driverName,
-        driverPhone: driverInfo?.driverPhone,
-        isDelegated: driverInfo?.isDelegated ?? false,
-        isOffRoute,
-        deviationMeters,
-        plateNumber: driverInfo?.plateNumber,
-        busNumber: driverInfo?.busNumber,
-        routeName: driverInfo?.routeName,
-        capacity: driverInfo?.capacity,
-      }));
-
-      await pipeline.exec();
     } catch (err) {
+      if (err instanceof CircuitOpenError) {
+        throw err;
+      }
       console.warn(`[TelemetryService] Redis telemetry broadcast failed for bus ${ping.busId}:`, err);
     }
   }
