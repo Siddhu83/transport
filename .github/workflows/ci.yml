@@ -2,13 +2,13 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ main, develop ]
   pull_request:
-    branches: [ main, dev ]
+    branches: [ main, develop ]
 
 jobs:
-  build-and-test:
-    name: Backend Build & Type Check
+  backend-build-and-test:
+    name: Backend Build & Hardening Tests
     runs-on: ubuntu-latest
 
     defaults:
@@ -25,20 +25,73 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: './BACKEND/package-lock.json'
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci
 
       - name: Generate Prisma Client
         run: npx prisma generate
+
+      - name: Type Check & Build
+        run: npm run build
+
+      - name: Run Hardening, Auth & Telemetry Tests
+        run: node --import tsx --test src/infrastructure/__tests__/hardening.test.ts src/modules/auth/__tests__/auth.test.ts src/modules/telemetry/__tests__/telemetry.test.ts
+
+  frontend-build:
+    name: Student & Admin Frontend Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Type Check & Build
+        run: npm run build
+
+  driver-app-build:
+    name: Driver Console Web Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./DRIVER_APP
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './DRIVER_APP/package-lock.json'
+
+      - name: Install Dependencies
+        run: npm ci
 
       - name: Type Check & Build
         run: npm run build
