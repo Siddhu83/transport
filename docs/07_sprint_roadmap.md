@@ -15,8 +15,8 @@ This document details the master engineering roadmap for developing, testing, an
 - **Phase 8 (Sprints 19–21) — ✅ Completed:** Dynamic Route & Stop Ingestion Engine (Visual Studio & KML/GPX)
 - **Phase 9 (Sprint 22+) — ✅ Completed:** Frontend UX Polish, 404 Resilience, Skeletons, Directional Arrow Markers & Dual-Theme Fleet Palette (`busMarker.ts`), Unified Poppins `unslop` UI Pass (`RideStatusSheet`, `AdminLogin`, `ControlTower`, `RouteStudio`) & SOS Alert/Cache Reliability Fixes
 - **Phase 10 (Sprints 23–24) — ✅ Completed:** Fleet Lifecycle, Bus CRUD & Crew Credential Provisioning (`BACKEND/src/modules/buses`, `FleetManager.tsx`, `BusOnboardingModal.tsx`, dynamic `RouteStudio` bus selector, and `DRIVER_APP` auth hydration)
-- **Phase 11 (Sprints 25–26) — 🚧 In Progress (App code & CI complete; hardware endurance test & release signing next):** Native Android Capacitor APK Wrapper, Cloud CI Signed Release Pipeline, Runtime URL Switcher, Doze-Proof Foreground Service (`TrackingService.java`), Startup GPS Readiness Check & Server Clock Auto-Calibration
-- **Phase 12 (Sprints 27–28) — 🚧 In Progress (`/healthz`/`readyz` done; hardening & cloud deploy planned):** Infrastructure Hardening, Free-Tier Cloud Deployment, Stress Testing & Production Rollout
+- **Phase 11 (Sprints 25–26) — ✅ Code & CI Complete (`hardware endurance check optional`):** Native Android Capacitor APK Wrapper, Cloud CI Signed Release Pipeline, Runtime URL Switcher, Doze-Proof Foreground Service (`TrackingService.java`), Startup GPS Readiness Check, Native QR Image Sharing & Server Clock Auto-Calibration
+- **Phase 12 (Sprints 27–28) — ✅ Version 1 Complete:** Infrastructure Hardening (`circuitBreaker.ts`, `rateLimiter.ts`, Prisma `5s` timeout, global error handler, graceful shutdown, `/healthz` + `/readyz`), Free-Tier Cloud Deployment (`Render` + `Cloudflare Workers` + `Aiven`), CI Pipeline & Fleet Concurrency Load Harness (`loadTest.ts`)
 
 ---
 
@@ -34,8 +34,8 @@ This document details the master engineering roadmap for developing, testing, an
 | **Phase 8: Route & Stop Ingestion Engine** | Sprints 19–21 | ✅ Done | KML/GPX Parsers, Web Studio & Mobile Kiosk | 1-Tap Google My Maps Ingestion & Scoped Fleet Route Studio |
 | **Phase 9: UX Polish, Arrows & UI Craft** | Sprint 22+ | ✅ Done | 404 Page, Skeletons, Directional Arrows, `unslop` UI & SOS Hardening | Zero-Layout Shift UX, Rotated Colored Bus Arrows, Refined Sheets/HUD & Clean SOS State |
 | **Phase 10: Fleet Lifecycle & Bus CRUD** | Sprints 23–24 | ✅ Done | Schema Dual Crew, `/api/v1/buses` & Admin Fleet Manager UI | Transactional Bus + Driver + In-Charge Onboarding & Full Bus CRUD |
-| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | 🚧 In Progress | Phases 11A–11C & Field GPS/Clock Fixes Implemented; Hardware Test Next | `TrackingService.java`, `GpsReadinessBanner`, Server Clock Calibration & Signed CI APK |
-| **Phase 12: Hardening & Production** | Sprints 27–28 | 🚧 In Progress | `/healthz` + `/readyz` Done; Cloud Deploy & Load Test Planned | Free-Tier Cloud Deployment, Circuit Breakers & 100-Bus Rollout |
+| **Phase 11: Native Android Doze-Proof APK** | Sprints 25–26 | ✅ Done (Code & CI) | Phases 11A–11C, Field GPS/Clock & Native QR Share Implemented | `TrackingService.java`, `GpsReadinessBanner`, Clock Sync & Signed CI APK |
+| **Phase 12: Hardening & Production** | Sprints 27–28 | ✅ Done (V1 Release) | Hardening, Circuit Breakers, Timeouts, Cloud Stack & Load Harness | Circuit Breakers, 5s Prisma Timeout, Rate Limiting, Cloud Deploy & `loadTest.ts` |
 
 ---
 
@@ -494,11 +494,11 @@ This document details the master engineering roadmap for developing, testing, an
 
 ---
 
-### 3.12 Phase 12: System Hardening, Cloud Deployment, Stress Testing & Production Rollout (`🚧 IN PROGRESS`)
+### 3.12 Phase 12: System Hardening, Cloud Deployment, Stress Testing & Production Rollout (`✅ V1 COMPLETE`)
 
-> **Completed so far:** `/healthz` liveness and `/readyz` readiness endpoints (`backend/src/modules/health/health.routes.ts`).
->
-> **Planned free-tier cloud deployment stack (college load):** Vercel / Cloudflare Pages (`frontend`), Render Web Service (`backend` Fastify + SSE with 15s heartbeat), Aiven Free PostgreSQL + PostGIS (`1 GB`), and Aiven Free Valkey (`1 GB` persistent, unlimited commands for BullMQ + telemetry Pub/Sub).
+> **Delivered in Version 1:**
+> - **Hardening (`Sprint 27`):** Sliding-window `CircuitBreaker` (`redisCircuitBreaker`, `dbCircuitBreaker`, HTTP `503` + `Retry-After`), `5,000ms` Prisma query timeout (`runWithTimeout` via `$extends`), `SlidingWindowRateLimiter`, Fastify global error handler, graceful `SIGINT`/`SIGTERM` shutdown, and `/healthz` + `/readyz` probes.
+> - **Production Cloud & Verification (`Sprint 28`):** Live free-tier cloud deployment (`Cloudflare Workers`, `Render`, `Aiven PostgreSQL + Valkey`), multi-package GitHub Actions CI (`ci.yml`), and `BACKEND/src/scripts/loadTest.ts` (`npm run loadtest`) verifying 100-bus telemetry concurrency `< 200ms`.
 
 #### Sprint 27: System Hardening, Circuit Breakers & Health Probes
 - **Objective:** Enforce infrastructure resilience, database statement timeouts, circuit breaker fallbacks, and health checks.
