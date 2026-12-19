@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { ensureRedisConnected, redis } from '../../infrastructure/redis.js';
 import { prisma } from '../../infrastructure/prisma.js';
+import { dbCircuitBreaker, redisCircuitBreaker } from '../../infrastructure/circuitBreaker.js';
 
 export async function healthRoutes(fastify: FastifyInstance) {
   // Liveness probe
@@ -22,12 +23,20 @@ export async function healthRoutes(fastify: FastifyInstance) {
       return reply.code(200).send({
         status: 'ready',
         dependencies: { redis: 'healthy', database: 'healthy' },
+        circuits: {
+          redis: redisCircuitBreaker.getState(),
+          postgres: dbCircuitBreaker.getState(),
+        },
       });
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
       return reply.code(503).send({
         status: 'unhealthy',
         error: errorMessage,
+        circuits: {
+          redis: redisCircuitBreaker.getState(),
+          postgres: dbCircuitBreaker.getState(),
+        },
       });
     }
   });
