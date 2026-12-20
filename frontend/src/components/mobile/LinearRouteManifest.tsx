@@ -44,7 +44,6 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
   interface DisplayRow {
     stopId: string;
     name: string;
-    code: string;
     stopOrder: number;
     role: 'PREVIOUS' | 'CURRENT' | 'NEXT';
     hasBus: boolean;
@@ -69,7 +68,6 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
           rows.push({
             stopId: stops[nextIdx]!.stopId,
             name: stops[nextIdx]!.name,
-            code: stops[nextIdx]!.code,
             stopOrder: stops[nextIdx]!.stopOrder,
             role: 'NEXT',
             hasBus: false,
@@ -85,7 +83,6 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
           rows.push({
             stopId: stops[prevPrevIdx]!.stopId,
             name: stops[prevPrevIdx]!.name,
-            code: stops[prevPrevIdx]!.code,
             stopOrder: stops[prevPrevIdx]!.stopOrder,
             role: 'PREVIOUS',
             hasBus: false,
@@ -121,7 +118,6 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
       return {
         stopId: s.stopId,
         name: s.name,
-        code: s.code,
         stopOrder: s.stopOrder,
         role,
         hasBus: role === 'CURRENT',
@@ -214,8 +210,8 @@ export const LinearRouteManifest: React.FC<LinearRouteManifestProps> = ({
                       {row.name}
                     </span>
                   </div>
-                  <span className="text-[11px] text-theme-muted/80 block mt-0.5 tabular-nums">
-                    {row.code} · {isCurrent ? 'Current target' : isPrevious ? 'Passed' : 'Upcoming'}
+                  <span className="text-[11px] text-theme-muted/80 block mt-0.5">
+                    {isCurrent ? 'Current target' : isPrevious ? 'Passed' : 'Upcoming'}
                   </span>
                 </div>
 
