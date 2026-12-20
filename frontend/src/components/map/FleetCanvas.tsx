@@ -3,7 +3,7 @@ import maplibregl from 'maplibre-gl';
 import { AlertCircle, Locate, Plus, Minus, RotateCcw, X } from 'lucide-react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { VehicleRouteProgress } from '../../types/route';
-import { registerBusArrowIcons, withBusMarkerVisuals } from '../../utils/busMarker';
+import { ensureBusArrowImage, registerBusArrowIcons, withBusMarkerVisuals } from '../../utils/busMarker';
 
 export interface VehicleFeatureProperties {
   busId: string;
@@ -100,6 +100,16 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
   const hasAutoFocusedFleetRef = useRef<boolean>(false);
   const prevSelectedBusRef = useRef<string | null | undefined>(selectedBusId);
   const prevRecenterTriggerRef = useRef<number | undefined>(recenterTrigger);
+  const themeRef = useRef<'dark' | 'light'>(theme);
+  themeRef.current = theme;
+  const geoJsonRef = useRef(geoJsonData);
+  geoJsonRef.current = geoJsonData;
+  const selectedBusIdRef = useRef<string | null | undefined>(selectedBusId);
+  selectedBusIdRef.current = selectedBusId;
+  const onVehicleSelectRef = useRef(onVehicleSelect);
+  onVehicleSelectRef.current = onVehicleSelect;
+  const layerEventsBoundRef = useRef<boolean>(false);
+  const appliedStyleThemeRef = useRef<'dark' | 'light' | null>(null);
 
   const focusFleetOnMap = (
     map: maplibregl.Map,
@@ -146,12 +156,21 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
   const attachMapLayers = (map: maplibregl.Map, currentTheme: 'dark' | 'light') => {
     registerBusArrowIcons(map, currentTheme);
 
+    const latestGeoJson = geoJsonRef.current;
+    const visualData: GeoJSON.FeatureCollection = latestGeoJson
+      ? withBusMarkerVisuals(latestGeoJson)
+      : { type: 'FeatureCollection', features: [] };
+    const activeBusId = selectedBusIdRef.current || '';
+
     // 1. Buses GeoJSON Source
-    if (!map.getSource('buses-source')) {
+    const existingSource = map.getSource('buses-source') as maplibregl.GeoJSONSource | undefined;
+    if (!existingSource) {
       map.addSource('buses-source', {
         type: 'geojson',
-        data: geoJsonData ? withBusMarkerVisuals(geoJsonData) : { type: 'FeatureCollection', features: [] },
+        data: visualData,
       });
+    } else {
+      existingSource.setData(visualData);
     }
 
     // 2. Subtle Under-Glow Ring (Highlights selected bus & status)
@@ -163,14 +182,14 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         paint: {
           'circle-radius': [
             'case',
-            ['==', ['get', 'busId'], selectedBusId || ''],
+            ['==', ['get', 'busId'], activeBusId],
             18,
             11,
           ],
           'circle-color': ['coalesce', ['get', 'busColor'], '#2563eb'],
           'circle-opacity': [
             'case',
-            ['==', ['get', 'busId'], selectedBusId || ''],
+            ['==', ['get', 'busId'], activeBusId],
             0.28,
             0.14,
           ],
@@ -180,8 +199,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
     }
 
     // 3. Buses Directional Arrow Layer (Rotated by live heading / movement bearing)
-    const needsArrowLayer = !map.getLayer('buses-arrow-layer');
-    if (needsArrowLayer) {
+    if (!map.getLayer('buses-arrow-layer')) {
       map.addLayer({
         id: 'buses-arrow-layer',
         type: 'symbol',
@@ -190,7 +208,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           'icon-image': ['coalesce', ['get', 'arrowIcon'], 'bus-arrow-0'],
           'icon-size': [
             'case',
-            ['==', ['get', 'busId'], selectedBusId || ''],
+            ['==', ['get', 'busId'], activeBusId],
             1.15,
             0.88,
           ],
@@ -201,13 +219,14 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           'icon-ignore-placement': true,
         },
       });
+    }
 
+    if (!layerEventsBoundRef.current) {
+      layerEventsBoundRef.current = true;
       map.on('click', 'buses-arrow-layer', (e) => {
         if (e.features && e.features.length > 0) {
           const props = e.features[0].properties as VehicleFeatureProperties;
-          if (onVehicleSelect) {
-            onVehicleSelect(props);
-          }
+          onVehicleSelectRef.current?.(props);
         }
       });
 
@@ -232,6 +251,7 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
           'text-size': 11,
           'text-offset': [0, 1.55],
           'text-anchor': 'top',
+          'text-optional': true,
           'text-allow-overlap': false,
           'text-ignore-placement': false,
         },
@@ -269,8 +289,13 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
         'bottom-left'
       );
 
+      map.on('styleimagemissing', (e) => {
+        ensureBusArrowImage(map, e.id, themeRef.current);
+      });
+
       map.on('load', () => {
-        attachMapLayers(map, theme);
+        appliedStyleThemeRef.current = themeRef.current;
+        attachMapLayers(map, themeRef.current);
         mapRef.current = map;
         setIsLoaded(true);
 
@@ -302,35 +327,40 @@ export const FleetCanvas: React.FC<FleetCanvasProps> = ({
 
   // Handle Dynamic Theme Switching on Map Engine
   useEffect(() => {
-    if (!mapRef.current || !isLoaded) return;
+    const map = mapRef.current;
+    if (!map || !isLoaded) return;
+    if (appliedStyleThemeRef.current === theme) return;
 
+    appliedStyleThemeRef.current = theme;
     const targetStyle = theme === 'dark' ? DARK_MATTER_STYLE : VOYAGER_STYLE;
+    let cancelled = false;
 
-    let rehydrated = false;
     const rehydrate = () => {
-      if (!mapRef.current || rehydrated) return;
-      if (!mapRef.current.isStyleLoaded()) return;
-      rehydrated = true;
-
-      attachMapLayers(mapRef.current, theme);
-      const source = mapRef.current.getSource('buses-source') as maplibregl.GeoJSONSource;
-      if (source && geoJsonData) {
-        source.setData(withBusMarkerVisuals(geoJsonData));
+      if (cancelled || !mapRef.current) return;
+      try {
+        attachMapLayers(mapRef.current, theme);
+      } catch {
+        // Style JSON may still be parsing on an intermediate styledata tick; style.load/idle will retry
       }
-
     };
 
-    mapRef.current.once('style.load', rehydrate);
-    mapRef.current.on('styledata', rehydrate);
-    mapRef.current.setStyle(targetStyle, { diff: false });
+    const onIdleSafetyCheck = () => {
+      if (cancelled || !mapRef.current) return;
+      if (!mapRef.current.getSource('buses-source') || !mapRef.current.getLayer('buses-arrow-layer')) {
+        rehydrate();
+      }
+    };
+
+    map.on('style.load', rehydrate);
+    map.on('idle', onIdleSafetyCheck);
+    map.setStyle(targetStyle, { diff: false });
 
     return () => {
-      if (mapRef.current) {
-        mapRef.current.off('style.load', rehydrate);
-        mapRef.current.off('styledata', rehydrate);
-      }
+      cancelled = true;
+      map.off('style.load', rehydrate);
+      map.off('idle', onIdleSafetyCheck);
     };
-  }, [theme]);
+  }, [theme, isLoaded]);
 
   // HTML5 Client-Side Geolocation Handler
   const detectUserLocation = (mapInstance?: maplibregl.Map | null, flyTo = true, isManual = false) => {
