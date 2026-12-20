@@ -12,7 +12,6 @@ export interface RouteWindowCardProps {
 interface DisplayRow {
   stopId: string;
   name: string;
-  code: string;
   stopOrder: number;
   hasBus: boolean;
   isPassed: boolean;
@@ -59,7 +58,6 @@ export const RouteWindowCard: React.FC<RouteWindowCardProps> = ({
     return {
       stopId: stop.stopId,
       name: stop.name,
-      code: stop.code,
       stopOrder: stop.stopOrder,
       hasBus,
       isPassed,
@@ -148,7 +146,7 @@ export const RouteWindowCard: React.FC<RouteWindowCardProps> = ({
                     {row.name}
                   </span>
                   <span className="text-[11px] text-slate-400 block mt-0.5 truncate">
-                    {row.code} • {row.statusText}
+                    {row.statusText}
                   </span>
                 </div>
 
