@@ -132,10 +132,10 @@ export const NotFoundPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/admin')}
+            onClick={() => navigate('/settings')}
             className="hover:text-theme-main transition-colors cursor-pointer"
           >
-            Control tower
+            Settings
           </button>
         </nav>
       </footer>
