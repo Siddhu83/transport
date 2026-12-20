@@ -80,25 +80,43 @@ function drawNavigationArrowImageData(fillColor: string, strokeColor: string): I
   return ctx.getImageData(0, 0, size, size);
 }
 
+function getArrowFillColorByImageId(name: string): string | null {
+  if (name === 'bus-arrow-sos') return SOS_BUS_COLOR;
+  if (!name.startsWith('bus-arrow-')) return null;
+  const idx = Number.parseInt(name.slice('bus-arrow-'.length), 10);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= BUS_COLOR_PALETTE.length) return null;
+  return BUS_COLOR_PALETTE[idx] ?? null;
+}
+
+/**
+ * Registers or updates a single directional bus arrow sprite by ID (used both proactively and by `styleimagemissing`).
+ */
+export function ensureBusArrowImage(
+  map: maplibregl.Map,
+  name: string,
+  theme: 'dark' | 'light'
+): boolean {
+  const fillColor = getArrowFillColorByImageId(name);
+  if (!fillColor) return false;
+
+  const strokeColor = theme === 'dark' ? '#090d14' : '#ffffff';
+  const imgData = drawNavigationArrowImageData(fillColor, strokeColor);
+  if (map.hasImage(name)) {
+    map.updateImage(name, imgData);
+  } else {
+    map.addImage(name, imgData, { pixelRatio: 2 });
+  }
+  return true;
+}
+
 /**
  * Registers pre-colored high-DPI directional arrow sprites onto a MapLibre instance.
  */
 export function registerBusArrowIcons(map: maplibregl.Map, theme: 'dark' | 'light'): void {
-  const strokeColor = theme === 'dark' ? '#090d14' : '#ffffff';
-
-  const registerOne = (name: string, fillColor: string) => {
-    const imgData = drawNavigationArrowImageData(fillColor, strokeColor);
-    if (map.hasImage(name)) {
-      map.updateImage(name, imgData);
-    } else {
-      map.addImage(name, imgData, { pixelRatio: 2 });
-    }
-  };
-
-  BUS_COLOR_PALETTE.forEach((color, idx) => {
-    registerOne(`bus-arrow-${idx}`, color);
+  BUS_COLOR_PALETTE.forEach((_, idx) => {
+    ensureBusArrowImage(map, `bus-arrow-${idx}`, theme);
   });
-  registerOne('bus-arrow-sos', SOS_BUS_COLOR);
+  ensureBusArrowImage(map, 'bus-arrow-sos', theme);
 }
 
 export interface EnrichedVehicleProperties extends VehicleFeatureProperties {
